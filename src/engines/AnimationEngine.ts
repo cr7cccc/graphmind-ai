@@ -136,6 +136,26 @@ export class AnimationEngine {
     this.emit();
   }
 
+  /** 上一步：跳到上一笔的结束时刻（反向切步；留 epsilon 使 locate 仍归属该笔） */
+  stepBack(): void {
+    this.playing = false;
+    const N = this.entries.length;
+    if (N === 0) return;
+    const { index } = this.locate();
+    const target = Math.max(0, index - 1);
+    const e = this.entries[target];
+    this.t = Math.max(e.start, e.start + e.duration - 1e-4);
+    this.emit();
+  }
+
+  /** 跳到第 index 笔的结束时刻（随机跳转一致性用） */
+  seekToStepEnd(index: number): void {
+    this.playing = false;
+    const e = this.entries[Math.max(0, Math.min(index, this.entries.length - 1))];
+    if (e) this.t = e.start + e.duration;
+    this.emit();
+  }
+
   setSpeed(v: number): void {
     this.speed = v > 0 ? v : 1;
   }

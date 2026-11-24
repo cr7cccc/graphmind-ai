@@ -1094,3 +1094,28 @@ button { font-family: inherit; }
 .cand-diff { font-size: 12px; margin: 0; line-height: 1.5; }
 .cand-params { font-size: 11px; color: var(--site-muted); margin: 0; word-break: break-all; }
 @media (max-width: 1000px) { .solver-layout { grid-template-columns: 1fr; } }
+
+/* 阶段07：逐笔制图动画 */
+.draft-card { margin-top: 14px; }
+.draft-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--site-border); }
+.draft-progress { flex: 1; min-width: 140px; }
+.draft-speed { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--site-muted); }
+.draft-body { display: grid; grid-template-columns: 1fr 400px; gap: 0; }
+.draft-canvas { height: 420px; background: linear-gradient(var(--grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--grid-line) 1px, transparent 1px), #fff; background-size: 24px 24px, 24px 24px, 100% 100%; border-right: 1px solid var(--site-border); }
+.draft-canvas svg { width: 100%; height: 100%; }
+.draft-steps { list-style: none; margin: 0; padding: 8px; overflow-y: auto; max-height: 420px; display: flex; flex-direction: column; gap: 6px; }
+.draft-step { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; border: 1px solid var(--site-border); border-radius: 8px; background: transparent; padding: 7px 9px; cursor: pointer; font: inherit; color: var(--site-text); }
+.draft-step.active { border-color: var(--site-accent); background: color-mix(in srgb, var(--site-accent) 10%, transparent); }
+.draft-step.done { opacity: .72; }
+.ds-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.ds-head b { color: var(--site-accent); }
+.ds-phase { font-weight: 600; }
+.ds-line { margin-left: auto; font-size: 11px; color: var(--site-muted); }
+.ds-text { font-size: 12px; line-height: 1.55; color: var(--site-muted); }
+.draft-step.active .ds-text { color: var(--site-text); }
+.draft-guides path { stroke: #9db4d0; stroke-width: 1; stroke-dasharray: 3 3; }
+.draft-guides path.miter { stroke: #7f9cc4; stroke-width: 1.2; }
+.draft-point { fill: #d0453c; }
+.draft-strokes path.draft-active { stroke: var(--site-accent); }
+.linked-stroke { stroke: #e0452c; stroke-width: 3; opacity: .85; }
+@media (max-width: 1100px) { .draft-body { grid-template-columns: 1fr; } .draft-canvas { border-right: 0; border-bottom: 1px solid var(--site-border); height: 320px; } .draft-steps { max-height: 260px; } }

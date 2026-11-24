@@ -57,6 +57,8 @@ export class DrawingView {
   private container: HTMLElement;
   private svg: SVGSVGElement | null = null;
   private order: Stroke2D[] = [];
+  private allStrokes: Stroke2D[] = [];
+  private linkedPath: SVGPathElement | null = null;
   private paths = new Map<number, SVGPathElement>();
   private lengths = new Map<number, number>();
   private raf = 0;
@@ -77,6 +79,8 @@ export class DrawingView {
 
   setDrawing(drawing: Drawing2D, opts: DrawOptions): void {
     this.pause();
+    this.clearLinked();
+    this.allStrokes = drawing.strokes;
     this.order = drawing.order
       .map((id) => drawing.strokes.find((s) => s.id === id)!)
       .filter((s) => s && (s.type === 'visible' || (s.type === 'hidden' && opts.showHidden) || (s.type === 'center' && opts.showCenter)));
@@ -428,11 +432,28 @@ export class DrawingView {
     svg.addEventListener('dblclick', () => this.fit());
   }
 
+  /** 阶段07：逐笔动画当前步骤 → 全图对应笔画联动高亮 */
+  setLinkedStroke(id: number | null): void {
+    this.clearLinked();
+    if (id === null || !this.svg) return;
+    const s = this.allStrokes.find((x) => x.id === id);
+    if (!s) return;
+    const p = el('path', { d: pathD(s.points, s.closed), class: 'linked-stroke', fill: 'none', 'vector-effect': 'non-scaling-stroke' });
+    this.svg.appendChild(p);
+    this.linkedPath = p;
+  }
+
+  private clearLinked(): void {
+    this.linkedPath?.remove();
+    this.linkedPath = null;
+  }
+
   /** 导出独立 SVG（GB 线型内联，去除动画状态） */
   exportSVG(): string {
     if (!this.svg) return '';
     const clone = this.svg.cloneNode(true) as SVGSVGElement;
     clone.querySelector('.pen')?.remove();
+    clone.querySelector('.linked-stroke')?.remove();
     clone.querySelector('defs')?.remove();
     clone.setAttribute('xmlns', NS);
     clone.setAttribute('viewBox', `${this.full.x} ${this.full.y} ${this.full.w} ${this.full.h}`);

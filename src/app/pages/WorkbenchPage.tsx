@@ -12,12 +12,14 @@ import { findProblem } from '../../engines/ProblemLibrary';
 import { solveFromDrawing, type SolveResult } from '../../engines/ReconstructionEngine';
 import { stepIndexForStroke } from '../../engines/AITutor';
 import { storage } from '../../engines/StorageService';
-import type { Stroke2D, Vec3 } from '../../engines/spec';
+import type { Stroke2D, Vec3, ViewId } from '../../engines/spec';
 import { Viewer3D, type CameraMode, type DisplayMode, type PickResult } from '../../ui/viewer3d';
 import type { DrawingView } from '../../ui/drawing2d';
 import { ModelViewer } from '../components/ModelViewer';
 import { DrawingPanel } from '../components/DrawingPanel';
 import { StepsBar } from '../components/StepsBar';
+import { DraftPlayer } from '../components/DraftPlayer';
+import type { DraftStep } from '../../core/draftplan';
 import { useStore, useToast } from '../store';
 
 type LeftTab = 'problem' | 'notes' | 'source' | 'reconstruct';
@@ -40,6 +42,8 @@ export function WorkbenchPage() {
   const [showGrid, setShowGrid] = useState(true);
   const [showAxes, setShowAxes] = useState(true);
   const [pickInfo, setPickInfo] = useState<PickResult | null>(null);
+  const [draftTarget, setDraftTarget] = useState<ViewId>('left');
+  const [draftStep, setDraftStep] = useState<DraftStep | null>(null);
 
   const drawViewRef = useRef<DrawingView | null>(null);
   const viewerRef = useRef<Viewer3D | null>(null);
@@ -73,10 +77,19 @@ export function WorkbenchPage() {
   // 3D 联动高亮（同一几何源派生）
   const highlightPoints: Vec3[] | null = useMemo(() => {
     if (!state.link3d) return null;
+    if (draftStep?.source3D && draftStep.source3D.length > 0) {
+      const p = draftStep.source3D;
+      return p.length > 2 ? [...p, p[0]] : p;
+    }
     const s = activeStroke ?? hoverStroke;
     if (!s || !s.source3D || s.source3D.length === 0) return null;
     return s.closed && s.source3D.length > 2 ? [...s.source3D, s.source3D[0]] : s.source3D;
-  }, [state.link3d, activeStroke, hoverStroke]);
+  }, [state.link3d, activeStroke, hoverStroke, draftStep]);
+
+  // 逐笔动画当前步骤 → 全图对应笔画联动高亮
+  useEffect(() => {
+    drawViewRef.current?.setLinkedStroke(draftStep?.strokeId ?? null);
+  }, [draftStep, bundle]);
 
   const onSeekStep = useCallback((i: number) => {
     const idx = stepFirstIndex[i];
@@ -461,6 +474,19 @@ export function WorkbenchPage() {
           onSeekStep={onSeekStep}
         />
       </div>
+
+      {/* ---------- 阶段07：逐笔制图动画（第三视图） ---------- */}
+      <section className="card draft-card">
+        <div className="card-head">
+          <h2>逐笔制图动画 <span className="sub">跟着一步一步画出第三视图</span></h2>
+        </div>
+        <DraftPlayer
+          drawing={bundle?.drawing ?? null}
+          targetView={draftTarget}
+          onTargetView={setDraftTarget}
+          onActiveStep={setDraftStep}
+        />
+      </section>
     </div>
   );
 }
