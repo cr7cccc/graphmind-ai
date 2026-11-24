@@ -3,7 +3,7 @@
  * 运算序列是统一几何数据源的直接内容；切割工具略超出被切表面以保证 CSG 稳健。
  */
 import type { KnowledgeNote, SolidSpec } from './types';
-import { rectProfile, circleProfile, lProfile } from './meshBuilders';
+import { rectProfile, circleProfile, lProfile, steppedProfile, notchedProfile } from './meshBuilders';
 
 export const GENERAL_NOTES: KnowledgeNote[] = [
   {
@@ -192,6 +192,70 @@ export const MODEL_LIBRARY: SolidSpec[] = [
       { title: '孔的实形', body: '孔轴线垂直 V 面，主视图投影为圆（可见实形）；俯、左视图孔壁投影为虚线。' },
       { title: '左视图虚线', body: '左视图中除孔壁两条水平虚线外，底板顶面与立板右侧面交线也被左侧平齐面遮挡，同样画虚线。' },
       { title: '主视图 L 形', body: '主视图外轮廓为 L 形，反映底板与立板的叠加关系；注意各转折点的长对正、高平齐。' },
+    ],
+  },
+  {
+    id: 'stepped-block',
+    name: '三级阶梯体',
+    category: '组合体',
+    difficulty: 2,
+    description: '轴对齐三级台阶，叠加式组合体，练习台阶交线的可见性。',
+    params: [
+      { key: 'L', label: '总长 L', min: 36, max: 90, step: 1, value: 60, unit: 'mm' },
+      { key: 'W', label: '宽度 W', min: 20, max: 60, step: 1, value: 36, unit: 'mm' },
+      { key: 'H', label: '总高 H', min: 18, max: 60, step: 1, value: 36, unit: 'mm' },
+    ],
+    build: (p) => [
+      {
+        op: 'add',
+        primitive: {
+          kind: 'extrude',
+          axis: 'y',
+          from: -p.W / 2,
+          to: p.W / 2,
+          profile: { outer: steppedProfile(p.L, p.H), holes: [] },
+        },
+      },
+    ],
+    notes: [
+      { title: '主视图实形', body: '台阶轮廓平行 V 面，主视图反映阶梯形实形；三级台阶自右向左升高，每级宽 L/3、高 H/3。' },
+      { title: '俯视图交线', body: '俯视图为矩形，内部两条竖直粗实线是各级台阶顶面交线（可见）的投影，位置在 x = ±L/6。' },
+      { title: '左视图虚线', body: '从左向右看，最高的左侧面遮挡其余台阶，左视图为矩形，两条水平台阶交线不可见，画虚线（高平齐对应主视图）。' },
+    ],
+  },
+  {
+    id: 'notched-block',
+    name: '矩形切割体',
+    category: '切割体',
+    difficulty: 2,
+    description: '长方体右上角切去矩形缺口（沿宽度贯通），练习切割体三视图。',
+    params: [
+      { key: 'L', label: '长度 L', min: 40, max: 90, step: 1, value: 64, unit: 'mm' },
+      { key: 'W', label: '宽度 W', min: 20, max: 60, step: 1, value: 36, unit: 'mm' },
+      { key: 'H', label: '高度 H', min: 20, max: 50, step: 1, value: 32, unit: 'mm' },
+      { key: 'nw', label: '缺口宽 nw', min: 8, max: 30, step: 1, value: 18, unit: 'mm', clampMax: (p) => p.L / 2 - 4 },
+      { key: 'nd', label: '缺口深 nd', min: 8, max: 24, step: 1, value: 14, unit: 'mm', clampMax: (p) => p.H - 6 },
+    ],
+    build: (p) => {
+      const nw = clamp(p.nw, 8, p.L / 2 - 4);
+      const nd = clamp(p.nd, 8, p.H - 6);
+      return [
+        {
+          op: 'add',
+          primitive: {
+            kind: 'extrude',
+            axis: 'y',
+            from: -p.W / 2,
+            to: p.W / 2,
+            profile: { outer: notchedProfile(p.L, p.H, nw, nd), holes: [] },
+          },
+        },
+      ];
+    },
+    notes: [
+      { title: '主视图缺口', body: '缺口沿 Y 向贯通，主视图反映 L 形缺口实形，缺口宽 nw、深 nd 可直接量取。' },
+      { title: '俯视图', body: '俯视图为矩形，缺口壁面投影为一条竖直粗实线（x = L/2 − nw），缺口区域顶面降低但仍可见。' },
+      { title: '左视图虚线', body: '左视图为矩形，缺口底面（z = H − nd）被左侧完整部分遮挡，积聚为一条水平虚线。' },
     ],
   },
 ];

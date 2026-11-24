@@ -220,3 +220,37 @@ export function lProfile(L: number, W: number, b: number, t: number, ribH: numbe
     [x0, z2],
   ];
 }
+
+/** 三级阶梯体轮廓（自右向左升高），坐标 (x, z)，沿 Y 挤出 */
+export function steppedProfile(L: number, H: number): V2[] {
+  const x0 = -L / 2;
+  const x1 = -L / 6;
+  const x2 = L / 6;
+  const x3 = L / 2;
+  const h1 = H / 3;
+  const h2 = (2 * H) / 3;
+  return [
+    [x0, 0],
+    [x3, 0],
+    [x3, h1],
+    [x2, h1],
+    [x2, h2],
+    [x1, h2],
+    [x1, H],
+    [x0, H],
+  ];
+}
+
+/** 矩形切割体轮廓（右上角矩形缺口），坐标 (x, z)，沿 Y 挤出 */
+export function notchedProfile(L: number, H: number, nw: number, nd: number): V2[] {
+  const x0 = -L / 2;
+  const x3 = L / 2;
+  return [
+    [x0, 0],
+    [x3, 0],
+    [x3, H - nd],
+    [x3 - nw, H - nd],
+    [x3 - nw, H],
+    [x0, H],
+  ];
+}

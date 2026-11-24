@@ -10,6 +10,8 @@ import type { Drawing2D, SolidSpec, Stroke2D } from './core/types';
 import { Viewer3D } from './ui/viewer3d';
 import { DrawingView, type DrawOptions } from './ui/drawing2d';
 import { renderModelList, renderParams, updateParamBounds, renderNotes, renderSource, toast } from './ui/panels';
+import { Practice } from './ui/practice';
+import { runSelfTest } from './core/selftest';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -273,6 +275,52 @@ function init(): void {
 
   // 关于
   $('btn-about').addEventListener('click', () => $<HTMLDialogElement>('about-dialog').showModal());
+
+  // 模式切换：工作台 / 练习
+  const practice = new Practice();
+  let practiceStarted = false;
+  document.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.mode;
+      document.querySelectorAll('.mode-btn').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+        b.setAttribute('aria-selected', String(b === btn));
+      });
+      const wb = document.querySelector('.workbench') as HTMLElement;
+      const pv = $('practice-view');
+      if (mode === 'practice') {
+        wb.hidden = true;
+        pv.hidden = false;
+        if (!practiceStarted) {
+          practice.start();
+          practiceStarted = true;
+        }
+      } else {
+        wb.hidden = false;
+        pv.hidden = true;
+      }
+    });
+  });
+
+  // 浏览器内几何自检
+  $('btn-selftest').addEventListener('click', () => {
+    const box = $('selftest-results');
+    if (!mesh || !drawing) {
+      box.hidden = false;
+      box.innerHTML = '<div class="st-row fail"><span class="st-mark">✗</span><span class="st-name">暂无几何数据</span></div>';
+      return;
+    }
+    const results = runSelfTest(mesh, drawing);
+    box.hidden = false;
+    box.innerHTML = results
+      .map(
+        (r) =>
+          `<div class="st-row ${r.pass ? 'pass' : 'fail'}"><span class="st-mark">${r.pass ? '✓' : '✗'}</span><span class="st-name">${r.name}</span><span class="st-detail">${r.detail}</span></div>`,
+      )
+      .join('');
+    const passed = results.filter((r) => r.pass).length;
+    toast(`几何自检：${passed}/${results.length} 项通过`);
+  });
 
   // 空格播放/暂停
   window.addEventListener('keydown', (e) => {

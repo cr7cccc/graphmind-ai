@@ -21,6 +21,10 @@
         <span>智绘 · 智能工程图学教学平台</span>
       </div>
     </div>
+    <nav class="mode-switch" role="tablist" aria-label="模式切换">
+      <button class="mode-btn active" role="tab" aria-selected="true" data-mode="workbench" type="button">工作台</button>
+      <button class="mode-btn" role="tab" aria-selected="false" data-mode="practice" type="button">练习</button>
+    </nav>
     <div class="top-actions">
       <span class="badge" title="中国国家标准第一角投影画法">第一角投影 · GB</span>
       <button id="btn-theme" class="icon-btn" type="button" aria-label="切换深浅色主题" title="切换主题">
@@ -54,10 +58,14 @@
       <section id="tab-source" class="tabpane" role="tabpanel" hidden>
         <div class="source-head">
           <h2 class="panel-title">统一几何数据源</h2>
-          <button id="btn-copy-source" class="ghost-btn small" type="button">复制 JSON</button>
+          <div class="source-actions">
+            <button id="btn-selftest" class="ghost-btn small" type="button">运行几何自检</button>
+            <button id="btn-copy-source" class="ghost-btn small" type="button">复制 JSON</button>
+          </div>
         </div>
         <p class="panel-hint">3D 网格、三视图、动画笔画与标准答案均由下方同一份运算序列生成。</p>
         <div id="source-stats" class="source-stats"></div>
+        <div id="selftest-results" class="selftest" hidden></div>
         <pre id="source-json" class="source-json" tabindex="0"></pre>
       </section>
     </aside>
@@ -131,6 +139,49 @@
       </div>
     </section>
   </main>
+
+  <section id="practice-view" class="practice" hidden>
+    <div class="practice-head">
+      <div class="practice-title">
+        <h2>补画第三视图 · 判断练习</h2>
+        <p>已知两个视图，选出正确的第三视图。题目与全部候选均由几何内核实时生成，即时反馈。</p>
+      </div>
+      <div class="practice-controls">
+        <label class="speed-label">模型
+          <select id="practice-model" aria-label="练习模型"></select>
+        </label>
+        <div class="practice-score">
+          <span>答对 <b id="score-correct">0</b></span>
+          <span>共 <b id="score-total">0</b></span>
+          <span>正确率 <b id="score-rate">—</b></span>
+          <button id="btn-reset-score" class="ghost-btn small" type="button">重置</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="practice-body">
+      <div class="card known-panel">
+        <div class="card-head"><h2>已知视图</h2><span class="sub">读图依据</span></div>
+        <div class="known-views" id="known-views"></div>
+        <p class="practice-prompt" id="practice-prompt"></p>
+      </div>
+      <div class="card options-panel">
+        <div class="card-head"><h2>选择正确的<span id="target-name">左视图</span></h2><span class="sub">单击作答</span></div>
+        <div class="options-grid" id="options-grid"></div>
+      </div>
+    </div>
+
+    <div class="feedback" id="feedback" hidden>
+      <div class="feedback-icon" id="feedback-icon">✓</div>
+      <div class="feedback-text">
+        <strong id="feedback-title"></strong>
+        <p id="feedback-explain"></p>
+      </div>
+      <div class="feedback-actions">
+        <button id="btn-next" class="primary-btn" type="button">下一题</button>
+      </div>
+    </div>
+  </section>
 
   <footer class="footer">
     <span>GraphMind AI · 2026 Qoder 高校创造力大赛 · StudyHack 学习科研赛道</span>
