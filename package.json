@@ -1,0 +1,27 @@
+{
+  "name": "graphmind-ai",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "GraphMind AI 智绘 · 智能工程图学教学平台 — 统一几何数据源驱动的 3D/三视图/逐笔动画教学工作台",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "earcut": "^3.2.4",
+    "three": "^0.170.0",
+    "three-mesh-bvh": "^0.8.3"
+  },
+  "devDependencies": {
+    "@types/earcut": "^3.0.0",
+    "@types/node": "^26.6.6",
+    "@types/three": "^0.170.0",
+    "tsx": "^4.19.2",
+    "typescript": "~5.7.2",
+    "vite": "^6.3.5"
+  }
+}

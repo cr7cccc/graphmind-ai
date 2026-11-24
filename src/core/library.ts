@@ -1,0 +1,203 @@
+/**
+ * 教学模型库：每个模型 = 参数定义 + 运算序列构造函数 + 知识点。
+ * 运算序列是统一几何数据源的直接内容；切割工具略超出被切表面以保证 CSG 稳健。
+ */
+import type { KnowledgeNote, SolidSpec } from './types';
+import { rectProfile, circleProfile, lProfile } from './meshBuilders';
+
+export const GENERAL_NOTES: KnowledgeNote[] = [
+  {
+    title: '三等关系（投影规律）',
+    body: '主、俯视图长对正（X 向）；主、左视图高平齐（Z 向）；俯、左视图宽相等（Y 向）。第一角投影中，俯视图位于主视图正下方，左视图位于主视图正右方；俯视图的下方与左视图的右方表示物体的前方。',
+  },
+  {
+    title: '图线线型（GB/T 17450 / GB/T 4457.4）',
+    body: '粗实线：可见轮廓线；虚线：不可见轮廓线；细点画线：轴线、对称中心线。当可见轮廓与不可见轮廓投影重合时，按可见优先绘制粗实线。本平台线型由几何内核的可见性判定自动区分。',
+  },
+  {
+    title: '第一角投影（GB/T 14692）',
+    body: '观察者 → 物体 → 投影面。主视图由前向后投射到 V 面，俯视图由上向下投射到 H 面，左视图由左向右投射到 W 面；H 面绕 X 轴向下旋转、W 面绕 Z 轴向右旋转展开到同一图纸平面。',
+  },
+  {
+    title: '推荐绘图顺序',
+    body: '先画基准线与中心线，再画主要可见轮廓（先大后小、先外后内），然后画细节与虚线，最后用三等关系检查三视图对应关系。平台逐笔动画即按此顺序生成。',
+  },
+];
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+export const MODEL_LIBRARY: SolidSpec[] = [
+  {
+    id: 'hex-prism',
+    name: '正六棱柱',
+    category: '基本体',
+    difficulty: 1,
+    description: '轴线垂直 H 面的正六棱柱，观察棱线在三视图中的投影。',
+    params: [
+      { key: 'R', label: '外接圆半径 R', min: 10, max: 24, step: 1, value: 16, unit: 'mm' },
+      { key: 'H', label: '高度 H', min: 12, max: 44, step: 1, value: 28, unit: 'mm' },
+    ],
+    build: (p) => [
+      { op: 'add', primitive: { kind: 'prism', sides: 6, radius: p.R, height: p.H, axis: 'z', center: [0, 0, p.H / 2] } },
+    ],
+    notes: [
+      { title: '俯视图反映实形', body: '轴线垂直 H 面时，俯视图为正六边形，反映底面实形；主视图与左视图均为矩形。' },
+      { title: '侧棱的投影', body: '本摆放（顶点朝 ±X）下，主视图矩形内部有两条竖直粗实线，是位于 x = ±R/2 处侧棱的投影；左视图宽度为对边距 √3·R，中间竖线是前后两条侧棱的重合投影。' },
+      { title: '中心线', body: '俯视图用细点画线画中心十字确定六边形中心；主、左视图画竖直轴线。' },
+    ],
+  },
+  {
+    id: 'cylinder',
+    name: '圆柱',
+    category: '基本体',
+    difficulty: 1,
+    description: '轴线垂直 H 面的圆柱，理解轮廓素线与积聚性。',
+    params: [
+      { key: 'r', label: '半径 r', min: 8, max: 24, step: 1, value: 15, unit: 'mm' },
+      { key: 'h', label: '高度 h', min: 12, max: 48, step: 1, value: 32, unit: 'mm' },
+    ],
+    build: (p) => [
+      { op: 'add', primitive: { kind: 'cylinder', radius: p.r, height: p.h, axis: 'z', center: [0, 0, p.h / 2] } },
+    ],
+    notes: [
+      { title: '积聚性', body: '圆柱面垂直 H 面，水平投影积聚为圆；俯视图的圆反映圆柱面与上下底面的投影。' },
+      { title: '轮廓素线', body: '主、左视图为全等矩形（2r × h）。矩形左右两边是圆柱面最左、最右轮廓素线的投影，不是棱线，不要与棱柱混淆。' },
+      { title: '中心线', body: '俯视图画中心十字；主、左视图画竖直细点画线轴线，超出轮廓约 2–5 mm。' },
+    ],
+  },
+  {
+    id: 'cone',
+    name: '圆锥',
+    category: '基本体',
+    difficulty: 1,
+    description: '轴线垂直 H 面的圆锥，锥顶投影到圆心。',
+    params: [
+      { key: 'r', label: '底圆半径 r', min: 8, max: 24, step: 1, value: 16, unit: 'mm' },
+      { key: 'h', label: '高度 h', min: 16, max: 48, step: 1, value: 34, unit: 'mm' },
+    ],
+    build: (p) => [
+      { op: 'add', primitive: { kind: 'cone', radius: p.r, height: p.h, axis: 'z', center: [0, 0, p.h / 2] } },
+    ],
+    notes: [
+      { title: '锥顶投影', body: '俯视图为圆（底面实形），锥顶的水平投影落在圆心，用中心十字标记。' },
+      { title: '轮廓素线', body: '主、左视图为全等等腰三角形，两腰是圆锥面最左、最右轮廓素线的投影；底边是底面的积聚投影。' },
+      { title: '可见性', body: '圆锥面在三个视图中均无不可见轮廓线（光滑曲面），因此三视图不出现虚线。' },
+    ],
+  },
+  {
+    id: 'sphere',
+    name: '球',
+    category: '基本体',
+    difficulty: 1,
+    description: '三视图均为等径圆，理解轮廓圆的方向性。',
+    params: [{ key: 'r', label: '半径 r', min: 8, max: 24, step: 1, value: 16, unit: 'mm' }],
+    build: (p) => [{ op: 'add', primitive: { kind: 'sphere', radius: p.r, center: [0, 0, 0] } }],
+    notes: [
+      { title: '三个等径圆', body: '球的三视图都是直径相同的圆，但它们分别是球面对 V、H、W 面的最大轮廓圆的投影，不是同一个圆。' },
+      { title: '中心十字', body: '三个视图均需绘制细点画线中心十字，确定球心位置。' },
+      { title: '无虚线', body: '球面光滑且处处外凸，三视图均无不可见轮廓线。' },
+    ],
+  },
+  {
+    id: 'slotted-cylinder',
+    name: '开槽圆柱',
+    category: '切割体',
+    difficulty: 2,
+    description: '圆柱顶部开矩形通槽，观察截交线与虚线。',
+    params: [
+      { key: 'r', label: '圆柱半径 r', min: 10, max: 24, step: 1, value: 16, unit: 'mm' },
+      { key: 'h', label: '圆柱高度 h', min: 16, max: 44, step: 1, value: 30, unit: 'mm' },
+      { key: 'w', label: '槽宽 w', min: 4, max: 20, step: 1, value: 10, unit: 'mm', clampMax: (p) => 2 * p.r - 4 },
+      { key: 'd', label: '槽深 d', min: 4, max: 24, step: 1, value: 10, unit: 'mm', clampMax: (p) => p.h - 6 },
+    ],
+    build: (p) => {
+      const w = clamp(p.w, 4, 2 * p.r - 4);
+      const d = clamp(p.d, 4, p.h - 6);
+      return [
+        { op: 'add', primitive: { kind: 'slottedCylinder', radius: p.r, height: p.h, slotWidth: w, slotDepth: d } },
+      ];
+    },
+    notes: [
+      { title: '截交线形状', body: '槽侧平面平行于轴线，与圆柱面交线为直线（素线方向）；槽底平面垂直于轴线，交线为圆弧，其水平投影与外圆重合。' },
+      { title: '主视图缺口', body: '通槽沿 Y 向贯通，主视图缺口反映槽宽 w 与槽深 d 的实形。' },
+      { title: '左视图虚线', body: '槽底平面在左视图积聚为水平线，被圆柱前部遮挡，画虚线；俯视图两条竖直粗实线是槽壁面的投影。' },
+    ],
+  },
+  {
+    id: 'hole-plate',
+    name: '带孔底板',
+    category: '组合体',
+    difficulty: 2,
+    description: '长方体底板钻竖直通孔，经典虚线练习。',
+    params: [
+      { key: 'L', label: '长度 L', min: 30, max: 90, step: 1, value: 60, unit: 'mm' },
+      { key: 'W', label: '宽度 W', min: 20, max: 70, step: 1, value: 40, unit: 'mm' },
+      { key: 'H', label: '厚度 H', min: 8, max: 30, step: 1, value: 16, unit: 'mm' },
+      { key: 'r', label: '孔半径 r', min: 4, max: 18, step: 1, value: 9, unit: 'mm', clampMax: (p) => Math.min(p.L, p.W) / 2 - 3 },
+    ],
+    build: (p) => {
+      const r = clamp(p.r, 4, Math.min(p.L, p.W) / 2 - 3);
+      return [
+        {
+          op: 'add',
+          primitive: {
+            kind: 'extrude',
+            axis: 'z',
+            from: 0,
+            to: p.H,
+            profile: { outer: rectProfile(p.L, p.W), holes: [circleProfile(r)] },
+          },
+        },
+      ];
+    },
+    notes: [
+      { title: '孔的投影', body: '俯视图孔口为圆（可见，反映实形）；主、左视图孔壁投影为两条竖直虚线，间距等于孔径 2r。' },
+      { title: '重合线处理', body: '孔口上下边在主、左视图与板外形投影重合，按 GB 可见优先原则省略虚线，只画粗实线。' },
+      { title: '中心线', body: '俯视图画孔的中心十字；主、左视图画竖直轴线（细点画线），即使孔不可见也要绘制。' },
+    ],
+  },
+  {
+    id: 'bracket',
+    name: '带孔支座',
+    category: '组合体',
+    difficulty: 3,
+    description: '底板 + 立板叠加，立板钻水平通孔，综合练习。',
+    params: [
+      { key: 'L', label: '底板长 L', min: 36, max: 80, step: 1, value: 56, unit: 'mm' },
+      { key: 'W', label: '宽度 W', min: 24, max: 56, step: 1, value: 36, unit: 'mm' },
+      { key: 'b', label: '底板厚 b', min: 8, max: 20, step: 1, value: 12, unit: 'mm' },
+      { key: 't', label: '立板厚 t', min: 8, max: 22, step: 1, value: 14, unit: 'mm' },
+      { key: 'h', label: '立板高 h', min: 18, max: 44, step: 1, value: 30, unit: 'mm' },
+      { key: 'r', label: '孔半径 r', min: 3, max: 10, step: 1, value: 5, unit: 'mm', clampMax: (p) => Math.min(p.t / 2 - 1, p.h * 0.45 - 2) },
+    ],
+    build: (p) => {
+      const r = clamp(p.r, 3, Math.min(p.t / 2 - 1, p.h * 0.45 - 2));
+      const xc = -p.L / 2 + p.t / 2;
+      const z0 = p.b + p.h * 0.55;
+      return [
+        {
+          op: 'add',
+          primitive: {
+            kind: 'extrude',
+            axis: 'y',
+            from: -p.W / 2,
+            to: p.W / 2,
+            profile: { outer: lProfile(p.L, p.W, p.b, p.t, p.h), holes: [circleProfile(r, xc, z0)] },
+          },
+        },
+      ];
+    },
+    notes: [
+      { title: '平齐表面无线', body: '立板左侧面与底板左侧面平齐（共面），左视图为完整矩形，平齐处不画分界线；这是组合体读图的关键规则。' },
+      { title: '孔的实形', body: '孔轴线垂直 V 面，主视图投影为圆（可见实形）；俯、左视图孔壁投影为虚线。' },
+      { title: '左视图虚线', body: '左视图中除孔壁两条水平虚线外，底板顶面与立板右侧面交线也被左侧平齐面遮挡，同样画虚线。' },
+      { title: '主视图 L 形', body: '主视图外轮廓为 L 形，反映底板与立板的叠加关系；注意各转折点的长对正、高平齐。' },
+    ],
+  },
+];
+
+export function defaultParams(spec: SolidSpec): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const p of spec.params) out[p.key] = p.value;
+  return out;
+}
