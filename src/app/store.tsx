@@ -15,7 +15,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { MODEL_LIBRARY, defaultParams } from '../core/library';
+import { ALL_MODEL_LIBRARY, defaultParams, findSpec } from '../core/library';
 import type { SolidSpec } from '../core/types';
 import * as GeometryEngine from '../engines/GeometryEngine';
 import { generateLesson, type TutorStep } from '../engines/AITutor';
@@ -93,7 +93,7 @@ type Action =
 function initialState(): State {
   const settings = storage.getSettings();
   const last = storage.getLastModel();
-  const spec = (last && MODEL_LIBRARY.find((s) => s.id === last)) || MODEL_LIBRARY[0];
+  const spec = (last && findSpec(last)) || ALL_MODEL_LIBRARY[0];
   return {
     specId: spec.id,
     params: defaultParams(spec),
@@ -114,7 +114,7 @@ function initialState(): State {
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'select-model': {
-      const spec = MODEL_LIBRARY.find((s) => s.id === action.specId);
+      const spec = findSpec(action.specId);
       if (!spec) return state;
       return {
         ...state,
@@ -134,7 +134,7 @@ function reducer(state: State, action: Action): State {
     case 'set-speed':
       return { ...state, speed: action.value };
     case 'reset-params': {
-      const spec = MODEL_LIBRARY.find((s) => s.id === state.specId);
+      const spec = findSpec(state.specId);
       return spec ? { ...state, params: defaultParams(spec) } : state;
     }
     default:
@@ -166,7 +166,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [retryToken, setRetryToken] = useState(0);
 
   const spec = useMemo(
-    () => MODEL_LIBRARY.find((s) => s.id === state.specId) ?? MODEL_LIBRARY[0],
+    () => findSpec(state.specId) ?? ALL_MODEL_LIBRARY[0],
     [state.specId],
   );
 
@@ -196,6 +196,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(rebuildTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spec, paramsKey, retryToken]);
+
+  // 模型切换资源释放：旧 bundle 的 GPU 几何在新 bundle 提交后释放。
+  // 子组件（ModelViewer.setModel）的 effect 先于本 effect 执行，不会消费已释放几何。
+  const prevBundleRef = useRef<GeometryBundle | null>(null);
+  useEffect(() => {
+    const prev = prevBundleRef.current;
+    prevBundleRef.current = bundle;
+    if (prev && prev !== bundle) {
+      prev.mesh.geometry.dispose();
+      prev.mesh.bvhGeometry.dispose();
+    }
+  }, [bundle]);
 
   const retry = useCallback(() => setRetryToken((v) => v + 1), []);
 

@@ -8,6 +8,7 @@ import { buildSolid, meshVolume, isPointVisible, type SolidMesh } from '../core/
 import type { Operation, SolidSpec, Vec3 } from '../core/types';
 import type { GeometryBundle } from './spec';
 import { buildDrawing } from '../core/drawing';
+import { buildCellModel, cellModelToMesh } from '../cells';
 
 export type { SolidMesh };
 
@@ -29,6 +30,15 @@ export function validateParams(spec: SolidSpec, params: Record<string, number>):
 
 /** 构建实体（抛出内核错误供上层捕获展示） */
 export function build(spec: SolidSpec, params: Record<string, number>): BuildResult {
+  // 单元复体规格：几何真值来自阶段03 cells 引擎（占用集合 → B-rep → 共形网格），
+  // 与解析图元路径输出同构 SolidMesh，下游渲染/投影/练习无差别消费。
+  if (spec.cellBuild) {
+    const model = buildCellModel(spec.cellBuild(params));
+    if (!model.report.ok) {
+      throw new Error(`单元几何审计未通过：${model.report.issues.map((i) => i.message).join('；')}`);
+    }
+    return { mesh: cellModelToMesh(model), operations: [] };
+  }
   const operations = spec.build(params);
   const mesh = buildSolid(operations);
   return { mesh, operations };

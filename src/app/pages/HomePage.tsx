@@ -3,7 +3,7 @@
  * 全部入口为真实可跳转页面链接；统计数据来自模型库/题库真实计数。
  */
 import { Link } from 'react-router-dom';
-import { MODEL_LIBRARY } from '../../core/library';
+import { ALL_MODEL_LIBRARY } from '../../core/library';
 import { PROBLEMS } from '../../engines/ProblemLibrary';
 import { storage } from '../../engines/StorageService';
 
@@ -58,7 +58,7 @@ export function HomePage() {
             <Link className="ghost-btn" to="/problems">交互题库</Link>
           </div>
           <div className="hero-stats">
-            <span><b>{MODEL_LIBRARY.length}</b> 教学模型</span>
+            <span><b>{ALL_MODEL_LIBRARY.length}</b> 教学模型</span>
             <span><b>{PROBLEMS.length}</b> 例题</span>
             <span><b>7</b> 项几何自检</span>
             <span><b>25+</b> 单元测试</span>

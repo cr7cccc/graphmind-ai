@@ -6,14 +6,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MODEL_LIBRARY, GENERAL_NOTES } from '../../core/library';
+import { ALL_MODEL_LIBRARY, GENERAL_NOTES } from '../../core/library';
 import { runSelfTest } from '../../core/selftest';
 import { findProblem } from '../../engines/ProblemLibrary';
 import { solveFromDrawing, type SolveResult } from '../../engines/ReconstructionEngine';
 import { stepIndexForStroke } from '../../engines/AITutor';
 import { storage } from '../../engines/StorageService';
 import type { Stroke2D, Vec3 } from '../../engines/spec';
-import { Viewer3D } from '../../ui/viewer3d';
+import { Viewer3D, type CameraMode, type DisplayMode, type PickResult } from '../../ui/viewer3d';
 import type { DrawingView } from '../../ui/drawing2d';
 import { ModelViewer } from '../components/ModelViewer';
 import { DrawingPanel } from '../components/DrawingPanel';
@@ -35,9 +35,15 @@ export function WorkbenchPage() {
   const [selftestRows, setSelftestRows] = useState<{ name: string; pass: boolean; detail: string }[] | null>(null);
   const [solveResult, setSolveResult] = useState<SolveResult | null>(null);
   const [solving, setSolving] = useState(false);
+  const [displayMode, setDisplayMode] = useState<DisplayMode>('solid');
+  const [cameraMode, setCameraMode] = useState<CameraMode>('perspective');
+  const [showGrid, setShowGrid] = useState(true);
+  const [showAxes, setShowAxes] = useState(true);
+  const [pickInfo, setPickInfo] = useState<PickResult | null>(null);
 
   const drawViewRef = useRef<DrawingView | null>(null);
   const viewerRef = useRef<Viewer3D | null>(null);
+  const drawingCardRef = useRef<HTMLElement | null>(null);
   const scrubbing = useRef(false);
   const prevSpecId = useRef(state.specId);
   const [preserveView, setPreserveView] = useState(false);
@@ -46,6 +52,7 @@ export function WorkbenchPage() {
   useEffect(() => {
     setPreserveView(prevSpecId.current === state.specId);
     prevSpecId.current = state.specId;
+    setPickInfo(null);
   }, [state.specId, bundle]);
 
   const problem = state.problemId ? findProblem(state.problemId) : undefined;
@@ -182,7 +189,7 @@ export function WorkbenchPage() {
 
               <h2 className="panel-title">模型库</h2>
               <div className="model-list" aria-label="教学模型列表">
-                {MODEL_LIBRARY.map((m) => (
+                {ALL_MODEL_LIBRARY.map((m) => (
                   <button
                     key={m.id}
                     className={`model-card${m.id === state.specId ? ' active' : ''}`}
@@ -332,38 +339,55 @@ export function WorkbenchPage() {
               <button className="chip-btn" type="button" title="从上往下看（俯视图方向）" onClick={() => viewerRef.current?.goToView('top')}>俯视</button>
               <button className="chip-btn" type="button" title="从左往右看（左视图方向）" onClick={() => viewerRef.current?.goToView('left')}>左视</button>
               <button className="chip-btn" type="button" title="恢复轴测视角" onClick={() => viewerRef.current?.goToView('iso')}>复位</button>
-              <span className="tool-sep" aria-hidden="true" />
-              <button
-                className={`chip-btn toggle${state.wireframe ? ' on' : ''}`}
-                type="button"
-                aria-pressed={state.wireframe}
-                onClick={() => dispatch({ type: 'set-flag', key: 'wireframe', value: !state.wireframe })}
-              >
-                线框
-              </button>
-              <button
-                className={`chip-btn toggle${state.autorotate ? ' on' : ''}`}
-                type="button"
-                aria-pressed={state.autorotate}
-                onClick={() => dispatch({ type: 'set-flag', key: 'autorotate', value: !state.autorotate })}
-              >
-                旋转
-              </button>
             </div>
+          </div>
+          <div className="viewer-tools">
+            <div className="seg-group" role="group" aria-label="显示模式">
+              {([['solid', '实体'], ['wireframe', '线框'], ['transparent', '透明']] as [DisplayMode, string][]).map(([m, label]) => (
+                <button key={m} className={`seg-btn${displayMode === m ? ' on' : ''}`} type="button" aria-pressed={displayMode === m} onClick={() => setDisplayMode(m)}>{label}</button>
+              ))}
+            </div>
+            <div className="seg-group" role="group" aria-label="相机模式">
+              <button className={`seg-btn${cameraMode === 'perspective' ? ' on' : ''}`} type="button" aria-pressed={cameraMode === 'perspective'} onClick={() => setCameraMode('perspective')}>透视</button>
+              <button className={`seg-btn${cameraMode === 'orthographic' ? ' on' : ''}`} type="button" aria-pressed={cameraMode === 'orthographic'} onClick={() => setCameraMode('orthographic')}>正交</button>
+            </div>
+            <button className={`chip-btn toggle${showGrid ? ' on' : ''}`} type="button" aria-pressed={showGrid} onClick={() => setShowGrid(!showGrid)}>网格</button>
+            <button className={`chip-btn toggle${showAxes ? ' on' : ''}`} type="button" aria-pressed={showAxes} onClick={() => setShowAxes(!showAxes)}>坐标轴</button>
+            <button
+              className={`chip-btn toggle${state.autorotate ? ' on' : ''}`}
+              type="button"
+              aria-pressed={state.autorotate}
+              onClick={() => dispatch({ type: 'set-flag', key: 'autorotate', value: !state.autorotate })}
+            >
+              旋转
+            </button>
           </div>
           <ModelViewer
             mesh={bundle?.mesh ?? null}
             preserveView={preserveView}
-            wireframe={state.wireframe}
+            displayMode={displayMode}
+            cameraMode={cameraMode}
+            gridVisible={showGrid}
+            axesVisible={showAxes}
             autorotate={state.autorotate}
             highlightPoints={highlightPoints}
             onReady={(v) => (viewerRef.current = v)}
+            onPick={setPickInfo}
+            onUse2D={() => drawingCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
           />
-          <div className="viewer-hint">拖动旋转 · 滚轮缩放 · 右键/双指平移</div>
+          {pickInfo && (
+            <div className="pick-info" role="status">
+              <span className={`pick-kind ${pickInfo.kind}`}>{pickInfo.kind === 'face' ? '选中面' : '选中棱边'}</span>
+              <b>{pickInfo.label}</b>
+              <span className="pick-detail">{pickInfo.detail}</span>
+              <button className="ghost-btn small" type="button" onClick={() => { viewerRef.current?.clearSelection(); setPickInfo(null); }}>清除</button>
+            </div>
+          )}
+          <div className="viewer-hint">拖动旋转 · 滚轮/双指捏合缩放 · 右键/双指平移 · 单击选面 · Shift+单击选棱 · 右下角为方向指示器（X 长 / Y 宽 / Z 高）</div>
         </section>
 
         {/* ---------- 右：二维投影 ---------- */}
-        <section className="card drawing-card">
+        <section className="card drawing-card" ref={drawingCardRef}>
           <div className="card-head">
             <h2>标准三视图 <span className="sub">同一几何源自动生成</span></h2>
             <div className="tool-group" role="group" aria-label="图样显示控制">

@@ -357,12 +357,52 @@ button { font-family: inherit; }
 }
 .viewer-fallback {
   position: absolute; inset: 0;
-  display: grid; place-items: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   padding: 24px;
   text-align: center;
   font-size: 13px;
   color: var(--site-muted);
+  background: color-mix(in srgb, var(--site-bg) 82%, transparent);
+  backdrop-filter: blur(2px);
 }
+.viewer-fallback .fallback-title { font-size: 15px; font-weight: 700; color: var(--site-text); margin: 0; }
+.viewer-fallback .fallback-body { margin: 0; max-width: 420px; line-height: 1.6; }
+
+/* 阶段04：渲染工具条 / 显示模式分段 / 拾取信息 */
+.viewer-tools {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--site-border);
+}
+.seg-group {
+  display: inline-flex;
+  border: 1px solid var(--site-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.seg-btn {
+  appearance: none; border: 0; background: transparent;
+  font: inherit; font-size: 12px; padding: 5px 10px;
+  color: var(--site-muted); cursor: pointer;
+}
+.seg-btn + .seg-btn { border-left: 1px solid var(--site-border); }
+.seg-btn.on { background: var(--site-accent); color: #fff; font-weight: 600; }
+.seg-btn:not(.on):hover { color: var(--site-accent); }
+.pick-info {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--site-border);
+  background: color-mix(in srgb, var(--site-accent) 7%, transparent);
+  font-size: 12px;
+}
+.pick-info b { font-size: 12.5px; }
+.pick-kind {
+  font-size: 11px; font-weight: 700; letter-spacing: .04em;
+  padding: 2px 8px; border-radius: 999px;
+  background: var(--site-accent); color: #fff;
+}
+.pick-kind.edge { background: #b3542e; }
+.pick-detail { color: var(--site-muted); }
 
 /* 图纸区 */
 .drawing2d {

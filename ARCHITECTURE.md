@@ -126,3 +126,24 @@
 - **工作台接入**：新增 `CellSpec`（参数化 fill/carve 序列）→ `GeometryEngine` 旁路构建 `CellModelResult`；3D 用 `cellModelToMesh()`，三视图用 `cellModelToDrawing()`，动画/练习无需改动。
 - **扩展几何**：`boundary.ts` 的平面分组/环追踪与网格化对任意轴对齐复体成立；斜/曲面需在新适配器中生成共形网格，审计接口（TopologyReport）可复用。
 - **投影去重**：共线重合笔线合并可在 `project.ts`/`drawing.ts` 层做，与 cells 无关。
+
+## 九、阶段04 增补：渲染与交互系统（src/ui/viewer3d.ts + 工作台）
+
+**接入（已落地）**：`SolidSpec.cellBuild` 为单元规格的唯一真值入口；`CELL_MODEL_LIBRARY`（6 模型）并入 `ALL_MODEL_LIBRARY`；`GeometryEngine.build` 分支调用 `buildCellModel` + `cellModelToMesh`，审计未通过即抛错。渲染、投影、动画、练习消费同一 `SolidMesh`，不存在第二套模型数据。
+
+**Viewer3D 能力矩阵**：
+
+| 能力 | 实现 |
+|------|------|
+| 旋转/缩放/平移 | OrbitControls：左键旋转、滚轮 dolly、右键 pan；触控 ONE=ROTATE、TWO=DOLLY_PAN |
+| 视角 | front/top/left/iso 方向常量 + 420ms 缓动 tween；复位=iso |
+| 相机 | PerspectiveCamera ↔ OrthographicCamera（正交半高=距离×tan(fov/2)，切换保持位姿与 target） |
+| 显示 | solid / wireframe / transparent（opacity 0.32、DoubleSide、depthWrite off） |
+| 参考 | GridHelper + AxesHelper 开关；角落三轴方向指示器（独立 scissor 视口，姿态同步主相机） |
+| 棱边强调 | extractCreasePolylines → Line2（linewidth 2）叠加 |
+| 拾取 | Raycaster → triangle → smooth 连通面片分组（法向夹角<25°）；单击=面高亮+法向/面积报告；Shift+单击=最近单条棱边段高亮+长度/端点报告 |
+| 资源 | setModel 释放折痕/选中/网格/轴/材质；store 旧 bundle geometry/bvhGeometry 在新 bundle 提交后 dispose；dispose() 全量释放 |
+| 自适应 | ResizeObserver 更新双相机/LineMaterial resolution/scissor |
+| 降级 | webglcontextlost 回调 + 构造失败 → UI 提示与二维学习入口 |
+
+**QA 钩子（仅 DEV）**：`window.__GM_VIEWER__`、`debugState()`、`memoryInfo()`、`projectToScreen()`；生产构建不含。实测脚本 `scripts/verify04.mjs`（puppeteer-core + 系统 Edge headless + SwiftShader）。

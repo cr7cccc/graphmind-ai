@@ -265,3 +265,169 @@ export function defaultParams(spec: SolidSpec): Record<string, number> {
   for (const p of spec.params) out[p.key] = p.value;
   return out;
 }
+
+// ---------- 阶段04：单元复体模型（几何真值 = 阶段03 cells 引擎） ----------
+// 参数步长 10 mm = 1 个单元，保证整数网格；cellBuild 为唯一几何源，
+// build 返回空序列（不被 GeometryEngine 使用）。渲染/投影/动画/练习共享同一派生网格。
+import { carveBox, createSolid, fillBox } from '../cells/grid';
+import type { CellSolid } from '../cells/types';
+
+const CELL = 10;
+const cellsOf = (mm: number): number => Math.max(1, Math.round(mm / CELL));
+
+function cellSpec(
+  id: string,
+  name: string,
+  category: SolidSpec['category'],
+  difficulty: SolidSpec['difficulty'],
+  description: string,
+  params: SolidSpec['params'],
+  cellBuild: (p: Record<string, number>) => CellSolid,
+  notes: KnowledgeNote[],
+): SolidSpec {
+  return { id, name, category, difficulty, description, params, build: () => [], cellBuild, notes };
+}
+
+export const CELL_MODEL_LIBRARY: SolidSpec[] = [
+  cellSpec(
+    'cell-cuboid', '长方体·单元', '基本体', 1,
+    '整数网格长方体：6 个平面、12 条棱、8 个顶点，拓扑可手算验证。',
+    [
+      { key: 'L', label: '长 L', min: 30, max: 80, step: 10, value: 60, unit: 'mm' },
+      { key: 'W', label: '宽 W', min: 20, max: 60, step: 10, value: 40, unit: 'mm' },
+      { key: 'H', label: '高 H', min: 20, max: 60, step: 10, value: 30, unit: 'mm' },
+    ],
+    (p) => fillBox(createSolid('cell-cuboid', '长方体·单元', { nx: cellsOf(p.L), ny: cellsOf(p.W), nz: cellsOf(p.H) }, CELL), [0, 0, 0], [cellsOf(p.L), cellsOf(p.W), cellsOf(p.H)]),
+    [
+      { title: '拓扑基准', body: 'V−E+F = 8−12+6 = 2（球面拓扑）。体积 = L·W·H，表面积 = 2(LW+LH+WH)，可直接手算核对。' },
+      { title: '三等关系', body: '主视图 L×H、俯视图 L×W、左视图 W×H；三视图均为矩形，无虚线。' },
+    ],
+  ),
+  cellSpec(
+    'cell-lstep', 'L形阶梯体·单元', '组合体', 2,
+    '高低两段叠加的 L 形阶梯：8 个平面面片（含 L 形前后端面）。',
+    [
+      { key: 'L', label: '长 L', min: 40, max: 80, step: 10, value: 60, unit: 'mm' },
+      { key: 'W', label: '宽 W', min: 20, max: 60, step: 10, value: 40, unit: 'mm' },
+      { key: 'H', label: '高段高 H', min: 30, max: 60, step: 10, value: 40, unit: 'mm' },
+      { key: 'h2', label: '低段高 h₂', min: 10, max: 30, step: 10, value: 20, unit: 'mm' },
+    ],
+    (p) => {
+      const nx = cellsOf(p.L), ny = cellsOf(p.W), nz = cellsOf(p.H), n2 = cellsOf(p.h2);
+      const half = Math.max(1, Math.floor(nx / 2));
+      const s = createSolid('cell-lstep', 'L形阶梯体·单元', { nx, ny, nz }, CELL);
+      fillBox(s, [0, 0, 0], [half, ny, nz]);
+      fillBox(s, [half, 0, 0], [nx, ny, Math.min(n2, nz - 1)]);
+      return s;
+    },
+    [
+      { title: '台阶交线', body: '高低段交界处产生一条竖直棱线（主视图）与一条水平棱线（俯视图）；台阶立面在左视图被高段遮挡，画水平虚线。' },
+      { title: '面片合并', body: '前后端面为 L 形非凸面片，由共面单元合并而成；引擎不产生面内伪棱边。' },
+    ],
+  ),
+  cellSpec(
+    'cell-double', '双阶梯体·单元', '组合体', 2,
+    '三级高度递减的两级台阶：10 个平面面片、24 条棱。',
+    [
+      { key: 'L', label: '长 L', min: 60, max: 90, step: 10, value: 60, unit: 'mm' },
+      { key: 'W', label: '宽 W', min: 20, max: 60, step: 10, value: 40, unit: 'mm' },
+      { key: 'H', label: '一级高 H', min: 40, max: 80, step: 10, value: 60, unit: 'mm' },
+      { key: 'h2', label: '二级高 h₂', min: 20, max: 60, step: 10, value: 40, unit: 'mm' },
+      { key: 'h3', label: '三级高 h₃', min: 10, max: 40, step: 10, value: 20, unit: 'mm' },
+    ],
+    (p) => {
+      const nx = cellsOf(p.L), ny = cellsOf(p.W);
+      const a = Math.max(1, Math.floor(nx / 3));
+      const b = Math.max(a + 1, Math.floor((2 * nx) / 3));
+      const s = createSolid('cell-double', '双阶梯体·单元', { nx, ny, nz: cellsOf(p.H) }, CELL);
+      fillBox(s, [0, 0, 0], [a, ny, cellsOf(p.H)]);
+      fillBox(s, [a, 0, 0], [b, ny, Math.min(cellsOf(p.h2), cellsOf(p.H) - 1)]);
+      fillBox(s, [b, 0, 0], [nx, ny, Math.min(cellsOf(p.h3), cellsOf(p.h2) - 1)]);
+      return s;
+    },
+    [
+      { title: '两条隐藏线', body: '左视图中二、三级顶面被一级遮挡，积聚为两条水平虚线（z = h₂ 与 z = h₃）。' },
+      { title: '主视图阶梯实形', body: '主视图反映三级台阶实形，两个内角坐标可直接量取。' },
+    ],
+  ),
+  cellSpec(
+    'cell-notch', '矩形缺口体·单元', '切割体', 2,
+    '长方体右上角切去矩形缺口（沿宽度贯通），8 个面片。',
+    [
+      { key: 'L', label: '长 L', min: 40, max: 80, step: 10, value: 60, unit: 'mm' },
+      { key: 'W', label: '宽 W', min: 20, max: 60, step: 10, value: 40, unit: 'mm' },
+      { key: 'H', label: '高 H', min: 30, max: 60, step: 10, value: 40, unit: 'mm' },
+      { key: 'nw', label: '缺口宽 nw', min: 10, max: 30, step: 10, value: 20, unit: 'mm' },
+      { key: 'nd', label: '缺口深 nd', min: 10, max: 30, step: 10, value: 20, unit: 'mm' },
+    ],
+    (p) => {
+      const nx = cellsOf(p.L), ny = cellsOf(p.W), nz = cellsOf(p.H);
+      const s = createSolid('cell-notch', '矩形缺口体·单元', { nx, ny, nz }, CELL);
+      fillBox(s, [0, 0, 0], [nx, ny, nz]);
+      carveBox(s, [Math.max(1, nx - cellsOf(p.nw)), 0, Math.max(1, nz - cellsOf(p.nd))], [nx, ny, nz]);
+      return s;
+    },
+    [
+      { title: '切割即差集', body: '缺口 = 占用集合减去一个轴对齐单元块；内部面自动消除，不产生重合面。' },
+      { title: '左视图虚线', body: '缺口底面被左侧实体遮挡，左视图积聚为一条水平虚线（z = H − nd）。' },
+    ],
+  ),
+  cellSpec(
+    'cell-slotted', '开槽体·单元', '切割体', 2,
+    '长方体顶部中央开矩形通槽（沿宽度贯通），10 个面片。',
+    [
+      { key: 'L', label: '长 L', min: 40, max: 80, step: 10, value: 60, unit: 'mm' },
+      { key: 'W', label: '宽 W', min: 20, max: 60, step: 10, value: 40, unit: 'mm' },
+      { key: 'H', label: '高 H', min: 30, max: 60, step: 10, value: 40, unit: 'mm' },
+      { key: 'sw', label: '槽宽 sw', min: 10, max: 30, step: 10, value: 20, unit: 'mm' },
+      { key: 'sd', label: '槽深 sd', min: 10, max: 30, step: 10, value: 20, unit: 'mm' },
+    ],
+    (p) => {
+      const nx = cellsOf(p.L), ny = cellsOf(p.W), nz = cellsOf(p.H);
+      const side = Math.min(nx - 2, Math.max(1, cellsOf(p.sw)));
+      const x0 = Math.max(1, Math.floor(nx / 2) - Math.floor(side / 2));
+      const x1 = Math.min(nx - 1, x0 + side);
+      const s = createSolid('cell-slotted', '开槽体·单元', { nx, ny, nz }, CELL);
+      fillBox(s, [0, 0, 0], [nx, ny, nz]);
+      carveBox(s, [x0, 0, Math.max(1, nz - cellsOf(p.sd))], [x1, ny, nz]);
+      return s;
+    },
+    [
+      { title: '通槽投影', body: '主视图为 U 形实形；俯视图顶面分裂为左右两个矩形面片（同一平面、不相连）。' },
+      { title: '槽壁可见性', body: '槽壁为竖直平面，主视图反映槽宽实形；左视图槽底积聚为水平虚线。' },
+    ],
+  ),
+  cellSpec(
+    'cell-holeplate', '带方孔底板·单元', '切割体', 3,
+    '底板中心贯穿方孔：顶/底为带孔环面片，边界亏格 1（χ=0）。',
+    [
+      { key: 'L', label: '长 L', min: 40, max: 80, step: 10, value: 60, unit: 'mm' },
+      { key: 'W', label: '宽 W', min: 40, max: 80, step: 10, value: 60, unit: 'mm' },
+      { key: 'H', label: '板厚 H', min: 10, max: 40, step: 10, value: 20, unit: 'mm' },
+      { key: 'hw', label: '方孔边长 hw', min: 10, max: 30, step: 10, value: 20, unit: 'mm' },
+    ],
+    (p) => {
+      const nx = cellsOf(p.L), ny = cellsOf(p.W), nz = cellsOf(p.H);
+      const sx = Math.min(nx - 2, Math.max(1, cellsOf(p.hw)));
+      const sy = Math.min(ny - 2, Math.max(1, cellsOf(p.hw)));
+      const cx = Math.floor(nx / 2), cy = Math.floor(ny / 2);
+      const x0 = Math.max(1, cx - Math.floor(sx / 2));
+      const y0 = Math.max(1, cy - Math.floor(sy / 2));
+      const s = createSolid('cell-holeplate', '带方孔底板·单元', { nx, ny, nz }, CELL);
+      fillBox(s, [0, 0, 0], [nx, ny, nz]);
+      carveBox(s, [x0, y0, 0], [Math.min(nx - 1, x0 + sx), Math.min(ny - 1, y0 + sy), nz]);
+      return s;
+    },
+    [
+      { title: '带孔面片', body: '顶/底面为环面（外环+孔环），欧拉特征 χ = V−E+F−h = 0，亏格 1；孔壁法向朝孔内。' },
+      { title: '孔的投影', body: '俯视图孔为可见正方形；主/左视图孔壁积聚为两条竖直虚线。' },
+    ],
+  ),
+];
+
+/** 全模型库（解析图元 + 单元复体），供工作台/首页/状态解析统一使用 */
+export const ALL_MODEL_LIBRARY: SolidSpec[] = [...MODEL_LIBRARY, ...CELL_MODEL_LIBRARY];
+
+export function findSpec(id: string): SolidSpec | undefined {
+  return ALL_MODEL_LIBRARY.find((s) => s.id === id);
+}

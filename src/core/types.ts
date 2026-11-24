@@ -98,6 +98,11 @@ export interface SolidSpec {
   description: string;
   params: ParamDef[];
   build: (p: Record<string, number>) => Operation[];
+  /**
+   * 阶段03 单元复体真值（可选）。存在时 GeometryEngine 以 cells 引擎为唯一几何源
+   * （build 返回空序列、不被使用）；渲染/投影/练习全部消费同一份派生网格。
+   */
+  cellBuild?: (p: Record<string, number>) => import('../cells/types').CellSolid;
   notes: KnowledgeNote[];
 }
 
