@@ -1,0 +1,103 @@
+# ARCHITECTURE — GraphMind AI（阶段02：系统架构与产品基础框架）
+
+版本：0.3.0 · 日期：2026-11-24
+本文记录阶段02建立的模块化架构、数据流、接口契约与后续模块接入方式。阶段01 已有结论（统一几何数据源、解析共形构建、第一角投影 GB 线型）继续有效，本文不重复。
+
+## 一、总体架构：三层 + 单向数据流
+
+```
+┌────────────────────────────────────────────────────────────┐
+│  表现层（React 19 + react-router-dom，src/app/）             │
+│  App（路由/主题/Toast/ErrorBoundary）                        │
+│  5 页面：HomePage / WorkbenchPage / ProblemsPage /           │
+│          RecordsPage / HelpPage（+ NotFound）                │
+│  组件：ModelViewer / DrawingPanel / StepsBar /               │
+│        PracticePanel / MiniView                              │
+├────────────────────────────────────────────────────────────┤
+│  引擎层（src/engines/，九大模块，无 DOM 依赖）                │
+│  GeometryEngine   统一几何模型与运算（门面）                  │
+│  ProjectionEngine 正投影与可见性计算                          │
+│  ReconstructionEngine 受限题型候选求解（读图反求）            │
+│  AnimationEngine  逐步绘制时间轴与播放控制（纯逻辑）          │
+│  ExerciseEngine   练习生成与答案判定                          │
+│  AITutor          规则式智能讲解生成                          │
+│  ProblemLibrary   工程图学题库（10 例题）                     │
+│  StorageService   本地学习记录与设置（版本化 localStorage）   │
+├────────────────────────────────────────────────────────────┤
+│  内核层（src/core/，阶段01 已验收）                           │
+│  types/primitives/meshBuilders/solid/edges/project/          │
+│  centerlines/drawing/library/exercise/selftest               │
+└────────────────────────────────────────────────────────────┘
+```
+
+数据流**单向**：store 持有 `SolidSpec + params` →（140ms 防抖）`GeometryEngine.buildBundle` → `GeometryBundle` → 各组件消费。组件回调（作答、播放控制）经 action 回到 store 或直达引擎，不做反向推导。
+
+## 二、统一约定（spec.ts 为唯一定义点）
+
+- 坐标系：右手系，**Z 轴向上**；X=长度，Y=宽度，Z=高度。
+- 单位：**mm**（`LENGTH_UNIT`）。
+- 投影方向：`VIEW_DIRS`（front/top/left 观察向量，与 Three.js 相机和投影管线共用同一常量源）。
+- 第一角投影（GB/T 14692），三等关系由坐标映射保证。
+- 数据契约：`GeometryBundle { specId, specName, params, mesh, drawing, builtAt }` —— 三维、二维、动画、讲解、练习的**唯一共同祖先**。
+
+## 三、九大引擎模块职责与接口
+
+| 模块 | 输入 | 输出 | 关键设计 |
+|------|------|------|---------|
+| GeometryEngine | SolidSpec + params | SolidMesh / GeometryBundle / 体积 | 门面模式包 `core/solid`；`buildBundle` 是全应用唯一重建入口 |
+| ProjectionEngine | SolidMesh | Drawing2D / ViewGraphic / 棱线折线 | 门面包 `core/project`；`extractViewGraphic` 供练习候选与反求复用 |
+| ReconstructionEngine | 主视图 + 俯视图 ViewGraphic | SolveResult{status, candidates, message} | 见下文"读图反求" |
+| AnimationEngine | Stroke2D[] + 笔画长度 | 时间轴定位/播放状态 | **纯逻辑无 DOM**；时长规则 `clamp(0.3, 2.4, 0.3 + len×0.018)` 秒；onChange 订阅 |
+| ExerciseEngine | specId + 目标视图 | Exercise / Outcome / Score | 判定即落盘（注入 StorageService）；4 候选 1 正确 + 真实扰动干扰 |
+| AITutor | spec + params + drawing | TutorStep[]（五步）| 规则引擎：讲解数字（笔画数、三等实测值）由真实几何数据填充；`stepIndexForStroke` 做步骤↔笔画映射。UI 标注"AI 增强 开发中" |
+| ProblemLibrary | — | PROBLEMS（10 例题）| 数据驱动；`specOf` 引用 MODEL_LIBRARY，引用完整性有测试 |
+| StorageService | —（构造注入 StorageBackend）| 设置/计分/历史/自检记录 | schema v2（`gm-*` 前缀）；损坏 JSON 容错；从阶段01 键迁移；Node 测试注入内存后端 |
+| （ModelViewer） | GeometryBundle.mesh | 3D 交互 | 归属表现层 `src/app/components/ModelViewer.tsx`，包 `src/ui/viewer3d.ts`（Three.js）。命名按阶段规划保留 |
+
+### 读图反求（ReconstructionEngine）算法
+
+1. 一致性检查：两视图 X 向长度差 > 0.75mm → `inconsistent`（长对正破坏）。
+2. 读数取**内容包围盒**（排除伸出轮廓外的中心点画线，避免虚高）。
+3. 圆弧检测：离散折线**累计转角**判定（闭合圆首尾相邻，不能用首末弦）——总转角 > 30° 且单段转角 < 20°。
+4. 轴向棱线提取：把 ~1mm 间距离散小段**合并成完整棱线**（共线相邻段合并），再取内部水平棱线反求缺口/槽参数（相对内容包围盒坐标，消除视图偏移）。
+5. 候选验证：每个候选参数用统一几何内核**完整重建 + 投影**，与已知视图做量化签名（0.5mm 栅格，类型|包围盒|长度|点数|闭合）比对。两视图全一致 = 1 分（唯一解）；仅一视图相似 = 0.5（多解/不确定）。
+6. 状态如实报告：`matched`（含多解显式列出）/ `inconclusive`（超边界不做猜测）/ `inconsistent`。
+
+当前受限族：轴对齐直棱柱（长方体）、三级阶梯体、矩形切割体、开槽圆柱、圆柱（无切割）。球/圆锥等如实返回 inconclusive。
+
+## 四、React 应用结构
+
+- 入口：`src/app/main.tsx`（StrictMode + BrowserRouter + ToastProvider + StoreProvider）。
+- 路由（BrowserRouter，Sites 发布以 `spa: true` 保证 index.html 回退）：
+  `/`（首页）· `/workbench`（工作台）· `/problems`（题库）· `/records`（学习记录）· `/help`（帮助）· `*`（NotFound）。
+- 状态：`useReducer` + Context（`src/app/store.tsx`）；防抖重建期间保留旧 bundle，构建异常捕获后降级 Toast + 错误覆盖层。
+- 动画时间轴：`DrawingView`（`src/ui/drawing2d.ts`）持有 `AnimationEngine` 实例，只做 DOM 渲染（订阅 onChange），播放控制全部转发给引擎——时间轴逻辑与 DOM 解耦，可独立单测。
+- 错误处理：页面级 ErrorBoundary（重试）+ 全局 Toast + 构建失败覆盖层。
+- 未实现能力（手绘识别上传、AI 增强讲解、云同步）一律标注 `开发中`/`规划`，不放假按钮。
+
+## 五、工作台四区布局
+
+```
+.wb-layout（grid）
+┌──────────┬──────────────┬──────────────┐
+│ 左 312px │  中 5fr       │  右 7fr       │  题目/操作 · 三维模型 · 标准三视图
+│          │              │              │
+├──────────┴──────────────┴──────────────┤
+│ 底部 .wb-bottom：教学步骤条 + 播放控制   │
+└─────────────────────────────────────────┘
+1360px 以下：中+右两行；860px 以下：单列堆叠
+```
+
+## 六、后续模块接入方式
+
+- **手绘识别（阶段三候选）**：在 `src/engines/` 新增 `RecognitionEngine`，输入归一化笔画序列，输出与 `ViewGraphic` 签名可比对的候选；判定复用 ReconstructionEngine 的 `viewSignature` 量化比对，避免重复实现比对算法。UI 在 ProblemsPage 的 `upload-placeholder` 处替换，标注随之移除。
+- **AI 增强讲解**：AITutor 保持 `generateLesson` 接口不变，内部从规则引擎替换/叠加模型调用；`TutorStep.match`（步骤↔笔画映射）契约不变，StepsBar 无需改动。
+- **题库扩充**：向 `ProblemLibrary.PROBLEMS` 追加数据即可，卡片/筛选/加载链路零代码；引用完整性由现有测试守护。
+- **云同步/用户身份**：StorageService 的 `StorageBackend` 注入点即扩展点——换为远端实现，其余代码不动。
+- **剖视图/更多组合体**：扩展 `core/meshBuilders` + `core/centerlines`，引擎层与 UI 自动继承（统一数据源约束）。
+
+## 七、防回归保障
+
+- 39 项单元测试（阶段01 25 项 + 阶段02 14 项）覆盖：引擎接口契约、反求参数精确恢复、动画时长/定位/速度/单步、存储容错、练习闭环、bundle 与手绘管线一致性。
+- `tsc --noEmit` + 生产构建为每次提交门槛。
+- 浏览器验证清单见 TEST_REPORT.md 第五节（页面切换/组件通信/读图反求/练习闭环/移动布局/控制台）。

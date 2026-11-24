@@ -2,6 +2,36 @@
 
 本项目遵循阶段检查点制度，每阶段建立可恢复 git 提交。
 
+## [0.3.0] — 阶段02：系统架构与产品基础框架（2026-11-24）
+
+### 新增
+- **九大引擎模块层**（`src/engines/`）：GeometryEngine（门面/GeometryBundle）、ProjectionEngine、ReconstructionEngine、AnimationEngine（纯逻辑时间轴）、ExerciseEngine、AITutor（规则讲解）、ProblemLibrary（10 例题）、StorageService（schema v2 可注入后端）；统一约定集中在 `spec.ts`。
+- **React 19 产品框架**：BrowserRouter 五页面（首页/工作台/题库/学习记录/帮助）+ 404；useReducer 全局状态 + 140ms 防抖重建；ErrorBoundary、Toast、构建失败覆盖层。
+- **工作台四区布局**：左题目/操作（题目·知识点·数据源·读图反求四选项卡）· 中三维 · 右三视图 · 底部教学步骤条 + 播放控制；1360px/860px 响应式。
+- **读图反求（受限）**：真实求解器——内容包围盒读数、转角法圆弧检测、离散棱线段合并、参数反求、统一内核重建 + 量化签名验证；matched / inconclusive / inconsistent 如实报告，多解显式列出。
+- AITutor 五步讲解 + 步骤↔笔画联动；题库页筛选/加载/练习模式；学习记录页（计分环、分模型正确率、历史表、设置、清除）；帮助页（如实限制说明）。
+- 架构文档 ARCHITECTURE.md（含后续模块接入方式）。
+- 阶段02 单元测试 14 项（tests/phase02.test.ts）。
+
+### 变更
+- `src/ui/drawing2d.ts` 重构：时间轴/播放状态迁入 AnimationEngine，DrawingView 只做渲染（onChange 订阅）；新增 `seekToIndex`。
+- 入口改为 `src/app/main.tsx`（React）；删除旧 vanilla 入口 `src/main.ts`、`src/ui/panels.ts`、`src/ui/practice.ts`。
+- 发布改为 `spa: true`（BrowserRouter 路由回退）。
+
+### 修复（阶段02 测试发现）
+- ReconstructionEngine 三处数学缺陷：① 视图包围盒含伸出轮廓外的中心点画线导致尺寸虚高、长对正误判；② 闭合圆首尾点相邻导致圆弧检测失效（改累计转角法）；③ ~1mm 离散小段未合并导致棱线破碎、槽/缺口参数反求错误（现合并为完整棱线并取内容相对坐标）。
+- 长方体候选轮廓参数 `rectProfile(L, W)` → `rectProfile(L, H)`（此前因测试 W=H 巧合掩盖）。
+- React 属性警告（stroke-width → strokeWidth）；两处 hash 链接改为路由 Link。
+
+### 验证
+- 单元测试 **39/39 通过**（25 旧 + 14 新）。
+- `tsc --noEmit` 0 错误；生产构建成功（JS gzip 272 KB）。
+- 浏览器验证：五页面切换、例题加载联动、参数通信（R=20 → 40×28 / 34.6）、动画完整播放、读图反求、练习闭环、localStorage 持久化、525px 布局、控制台无错误。详见 TEST_REPORT.md 第五节。
+- 同站点重新发布（保留原站点身份）。
+
+### 检查点
+- git commit：`phase-02`
+
 ## [0.2.0] — 阶段01：需求/可行性/练习闭环（2026-11-24）
 
 ### 新增

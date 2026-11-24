@@ -1,0 +1,441 @@
+/**
+ * WorkbenchPage — 智能绘图工作台。
+ * 布局：左侧题目及操作区 / 中间三维模型区 / 右侧二维投影区 / 底部教学步骤与播放控制。
+ * 数据流：store（统一几何源 bundle）→ ModelViewer / DrawingPanel / StepsBar 单向同步；
+ * 播放控制经共享 DrawingView 实例下发；笔画联动经 onActive/onHover 回传 store 派生高亮。
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { MODEL_LIBRARY, GENERAL_NOTES } from '../../core/library';
+import { runSelfTest } from '../../core/selftest';
+import { findProblem } from '../../engines/ProblemLibrary';
+import { solveFromDrawing, type SolveResult } from '../../engines/ReconstructionEngine';
+import { stepIndexForStroke } from '../../engines/AITutor';
+import { storage } from '../../engines/StorageService';
+import type { Stroke2D, Vec3 } from '../../engines/spec';
+import { Viewer3D } from '../../ui/viewer3d';
+import type { DrawingView } from '../../ui/drawing2d';
+import { ModelViewer } from '../components/ModelViewer';
+import { DrawingPanel } from '../components/DrawingPanel';
+import { StepsBar } from '../components/StepsBar';
+import { useStore, useToast } from '../store';
+
+type LeftTab = 'problem' | 'notes' | 'source' | 'reconstruct';
+
+export function WorkbenchPage() {
+  const { state, spec, bundle, building, buildError, lesson, dispatch, retry } = useStore();
+  const { push } = useToast();
+
+  const [tab, setTab] = useState<LeftTab>('problem');
+  const [playing, setPlaying] = useState(false);
+  const [progress01, setProgress01] = useState(0);
+  const [progressLabel, setProgressLabel] = useState('逐笔动画 · 待播放');
+  const [activeStroke, setActiveStroke] = useState<Stroke2D | null>(null);
+  const [hoverStroke, setHoverStroke] = useState<Stroke2D | null>(null);
+  const [selftestRows, setSelftestRows] = useState<{ name: string; pass: boolean; detail: string }[] | null>(null);
+  const [solveResult, setSolveResult] = useState<SolveResult | null>(null);
+  const [solving, setSolving] = useState(false);
+
+  const drawViewRef = useRef<DrawingView | null>(null);
+  const viewerRef = useRef<Viewer3D | null>(null);
+  const scrubbing = useRef(false);
+  const prevSpecId = useRef(state.specId);
+  const [preserveView, setPreserveView] = useState(false);
+
+  // 换模型复位视角；参数微调保留视角
+  useEffect(() => {
+    setPreserveView(prevSpecId.current === state.specId);
+    prevSpecId.current = state.specId;
+  }, [state.specId, bundle]);
+
+  const problem = state.problemId ? findProblem(state.problemId) : undefined;
+
+  // 步骤 → 时间轴首笔映射
+  const stepFirstIndex = useMemo<(number | null)[]>(() => {
+    if (!bundle) return lesson.map(() => null);
+    const ordered = bundle.drawing.order.map((id) => bundle.drawing.strokes.find((s) => s.id === id)!);
+    return lesson.map((st) => {
+      if (!st.match) return null;
+      const i = ordered.findIndex((s) => st.match!(s));
+      return i >= 0 ? i : null;
+    });
+  }, [bundle, lesson]);
+
+  const activeStep = useMemo(() => stepIndexForStroke(lesson, activeStroke), [lesson, activeStroke]);
+
+  // 3D 联动高亮（同一几何源派生）
+  const highlightPoints: Vec3[] | null = useMemo(() => {
+    if (!state.link3d) return null;
+    const s = activeStroke ?? hoverStroke;
+    if (!s || !s.source3D || s.source3D.length === 0) return null;
+    return s.closed && s.source3D.length > 2 ? [...s.source3D, s.source3D[0]] : s.source3D;
+  }, [state.link3d, activeStroke, hoverStroke]);
+
+  const onSeekStep = useCallback((i: number) => {
+    const idx = stepFirstIndex[i];
+    drawViewRef.current?.seekToIndex(idx ?? 0);
+  }, [stepFirstIndex]);
+
+  // 空格播放/暂停
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      const t = e.target as HTMLElement;
+      if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLButtonElement || t instanceof HTMLTextAreaElement) return;
+      e.preventDefault();
+      drawViewRef.current?.toggle();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const runSelfTestNow = useCallback(() => {
+    if (!bundle) {
+      setSelftestRows([{ name: '暂无几何数据', pass: false, detail: '请先等待重建完成' }]);
+      return;
+    }
+    const results = runSelfTest(bundle.mesh, bundle.drawing);
+    setSelftestRows(results);
+    const passed = results.filter((r) => r.pass).length;
+    storage.recordSelfTest(passed, results.length);
+    push(`几何自检：${passed}/${results.length} 项通过`);
+  }, [bundle, push]);
+
+  const runSolve = useCallback(() => {
+    if (!bundle) return;
+    setSolving(true);
+    window.setTimeout(() => {
+      try {
+        setSolveResult(solveFromDrawing(bundle.drawing));
+      } catch (err) {
+        push(`读图反求失败：${err instanceof Error ? err.message : String(err)}`);
+        setSolveResult(null);
+      } finally {
+        setSolving(false);
+      }
+    }, 0);
+  }, [bundle, push]);
+
+  const exportSVG = useCallback(() => {
+    const svg = drawViewRef.current?.exportSVG() ?? '';
+    if (!svg) {
+      push('暂无可导出的图样');
+      return;
+    }
+    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `GraphMind-${spec.name}-三视图.svg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    push('已导出标准三视图 SVG（GB 线型）');
+  }, [spec.name, push]);
+
+  const copySource = useCallback(async () => {
+    if (!bundle) return;
+    const ops = bundle.mesh.operations;
+    try {
+      await navigator.clipboard.writeText(JSON.stringify({ spec: spec.id, name: spec.name, params: bundle.params, operations: ops }, null, 2));
+      push('几何数据源 JSON 已复制');
+    } catch {
+      push('复制失败：浏览器未授权剪贴板');
+    }
+  }, [bundle, spec, push]);
+
+  const drawOpts = state.drawOpts;
+
+  return (
+    <div className="page workbench-page">
+      <div className="wb-layout">
+        {/* ---------- 左：题目与操作 ---------- */}
+        <aside className="wb-left">
+          <nav className="tabs" role="tablist" aria-label="工作台侧栏">
+            {([
+              ['problem', '题目/操作'],
+              ['notes', '知识点'],
+              ['source', '数据源'],
+              ['reconstruct', '读图反求'],
+            ] as [LeftTab, string][]).map(([k, label]) => (
+              <button key={k} className={`tab${tab === k ? ' active' : ''}`} role="tab" aria-selected={tab === k} type="button" onClick={() => setTab(k)}>
+                {label}
+              </button>
+            ))}
+          </nav>
+
+          {tab === 'problem' && (
+            <section className="tabpane active" role="tabpanel" aria-label="题目与操作">
+              {problem ? (
+                <div className="problem-brief">
+                  <div className="problem-brief-head">
+                    <span className="problem-tag">{problem.tags[0]}</span>
+                    <span className="difficulty">{'★'.repeat(problem.difficulty)}</span>
+                  </div>
+                  <h2 className="panel-title">{problem.title}</h2>
+                  <p className="panel-hint">{problem.task}</p>
+                </div>
+              ) : (
+                <p className="panel-hint">未从题库载入例题。可在左侧模型库自由探索，或前往<Link to="/problems" className="text-link">题库</Link>选择例题。</p>
+              )}
+
+              <h2 className="panel-title">模型库</h2>
+              <div className="model-list" aria-label="教学模型列表">
+                {MODEL_LIBRARY.map((m) => (
+                  <button
+                    key={m.id}
+                    className={`model-card${m.id === state.specId ? ' active' : ''}`}
+                    type="button"
+                    onClick={() => dispatch({ type: 'select-model', specId: m.id })}
+                  >
+                    <span className="m-cat"><svg className="m-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9Z" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M4 7.5 12 12l8-4.5M12 12v9" fill="none" stroke="currentColor" strokeWidth="1.2" /></svg></span>
+                    <span className="m-body">
+                      <span className="m-name">{m.name} <span className="m-dots">{'★'.repeat(m.difficulty)}</span></span>
+                      <span className="m-desc">{m.description}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="param-panel">
+                <div className="source-head">
+                  <h2 className="panel-title">参数化探索</h2>
+                  <button className="ghost-btn small" type="button" onClick={() => dispatch({ type: 'reset-params' })}>恢复默认</button>
+                </div>
+                <p className="panel-hint">拖动滑杆，三维模型、三视图、逐笔动画与教学步骤同步重建。</p>
+                {spec.params.map((p) => {
+                  const max = p.clampMax ? Math.min(p.max, p.clampMax(state.params)) : p.max;
+                  return (
+                    <div className="param-row" key={p.key}>
+                      <div className="param-head">
+                        <label htmlFor={`param-${p.key}`}>{p.label}</label>
+                        <span className="param-val">{state.params[p.key]}{p.unit ?? ''}</span>
+                      </div>
+                      <input
+                        id={`param-${p.key}`}
+                        type="range"
+                        min={p.min}
+                        max={max}
+                        step={p.step}
+                        value={Math.min(state.params[p.key], max)}
+                        onChange={(e) => dispatch({ type: 'set-param', key: p.key, value: Number(e.target.value) })}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {tab === 'notes' && (
+            <section className="tabpane active" role="tabpanel" aria-label="知识点">
+              {spec.notes.map((n) => (
+                <div className="note-card" key={n.title}>
+                  <h3>{n.title}</h3>
+                  <p>{n.body}</p>
+                </div>
+              ))}
+              <h2 className="panel-title">通用知识</h2>
+              {GENERAL_NOTES.map((n) => (
+                <div className="note-card" key={n.title}>
+                  <h3>{n.title}</h3>
+                  <p>{n.body}</p>
+                </div>
+              ))}
+            </section>
+          )}
+
+          {tab === 'source' && (
+            <section className="tabpane active" role="tabpanel" aria-label="统一几何数据源">
+              <div className="source-head">
+                <h2 className="panel-title">统一几何数据源</h2>
+                <div className="source-actions">
+                  <button className="ghost-btn small" type="button" onClick={runSelfTestNow}>运行几何自检</button>
+                  <button className="ghost-btn small" type="button" onClick={copySource}>复制 JSON</button>
+                </div>
+              </div>
+              <p className="panel-hint">3D 网格、三视图、动画笔画与讲解步骤均由同一份运算序列生成。</p>
+              {bundle && (
+                <div className="source-stats">
+                  <span className="stat">三角面 <b>{bundle.drawing.stats.triangles}</b></span>
+                  <span className="stat">棱线 <b>{bundle.drawing.stats.edges}</b></span>
+                  <span className="stat">粗实线 <b>{bundle.drawing.stats.visibleStrokes}</b> 笔</span>
+                  <span className="stat">虚线 <b>{bundle.drawing.stats.hiddenStrokes}</b> 笔</span>
+                  <span className="stat">中心线 <b>{bundle.drawing.stats.centerStrokes}</b> 笔</span>
+                </div>
+              )}
+              {selftestRows && (
+                <div className="selftest" role="status">
+                  {selftestRows.map((r, i) => (
+                    <div className={`st-row ${r.pass ? 'pass' : 'fail'}`} key={i}>
+                      <span className="st-mark">{r.pass ? '✓' : '✗'}</span>
+                      <span className="st-name">{r.name}</span>
+                      <span className="st-detail">{r.detail}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {bundle && (
+                <pre className="source-json" tabIndex={0}>
+                  {JSON.stringify({ spec: spec.id, name: spec.name, params: bundle.params, operations: bundle.mesh.operations }, null, 2)}
+                </pre>
+              )}
+            </section>
+          )}
+
+          {tab === 'reconstruct' && (
+            <section className="tabpane active" role="tabpanel" aria-label="读图反求">
+              <div className="source-head">
+                <h2 className="panel-title">读图反求（受限题型）</h2>
+                <span className="dev-badge">开发中<span className="dev-tag">受限</span></span>
+              </div>
+              <p className="panel-hint">
+                已知主视图 + 俯视图，反求候选三维模型。当前支持第一版边界内的题型
+                （轴对齐直棱柱、三级阶梯体、矩形切割体、开槽圆柱），求解基于真实几何重建验证；
+                任意复杂曲面/机械零件重建为后续阶段能力。
+              </p>
+              <button className="primary-btn" type="button" onClick={runSolve} disabled={!bundle || solving}>
+                {solving ? '求解中…' : '对当前图样运行反求'}
+              </button>
+              {solveResult && (
+                <div className="solve-result">
+                  <div className={`solve-status ${solveResult.status}`}>
+                    {solveResult.status === 'matched' ? '✓ 已匹配' : solveResult.status === 'inconsistent' ? '⚠ 视图不自洽' : '△ 无法确定'}
+                    <span className="solve-ms">{solveResult.elapsedMs} ms</span>
+                  </div>
+                  <p className="panel-hint">{solveResult.message}</p>
+                  {solveResult.candidates.map((c, i) => (
+                    <div className="candidate-card" key={i}>
+                      <div className="candidate-head">
+                        <strong>{c.family}</strong>
+                        <span className={`score-badge score-${c.score === 1 ? 'full' : 'partial'}`}>{c.score === 1 ? '两视图一致' : '部分相似'}</span>
+                      </div>
+                      <p className="candidate-params">
+                        {Object.entries(c.params).map(([k, v]) => `${k}=${v}`).join('，')}
+                      </p>
+                      <p className="candidate-note">{c.note}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+        </aside>
+
+        {/* ---------- 中：三维模型 ---------- */}
+        <section className="card viewer-card">
+          <div className="card-head">
+            <h2>三维模型</h2>
+            <div className="tool-group" role="group" aria-label="视角控制">
+              <button className="chip-btn" type="button" title="从前往后看（主视图方向）" onClick={() => viewerRef.current?.goToView('front')}>正视</button>
+              <button className="chip-btn" type="button" title="从上往下看（俯视图方向）" onClick={() => viewerRef.current?.goToView('top')}>俯视</button>
+              <button className="chip-btn" type="button" title="从左往右看（左视图方向）" onClick={() => viewerRef.current?.goToView('left')}>左视</button>
+              <button className="chip-btn" type="button" title="恢复轴测视角" onClick={() => viewerRef.current?.goToView('iso')}>复位</button>
+              <span className="tool-sep" aria-hidden="true" />
+              <button
+                className={`chip-btn toggle${state.wireframe ? ' on' : ''}`}
+                type="button"
+                aria-pressed={state.wireframe}
+                onClick={() => dispatch({ type: 'set-flag', key: 'wireframe', value: !state.wireframe })}
+              >
+                线框
+              </button>
+              <button
+                className={`chip-btn toggle${state.autorotate ? ' on' : ''}`}
+                type="button"
+                aria-pressed={state.autorotate}
+                onClick={() => dispatch({ type: 'set-flag', key: 'autorotate', value: !state.autorotate })}
+              >
+                旋转
+              </button>
+            </div>
+          </div>
+          <ModelViewer
+            mesh={bundle?.mesh ?? null}
+            preserveView={preserveView}
+            wireframe={state.wireframe}
+            autorotate={state.autorotate}
+            highlightPoints={highlightPoints}
+            onReady={(v) => (viewerRef.current = v)}
+          />
+          <div className="viewer-hint">拖动旋转 · 滚轮缩放 · 右键/双指平移</div>
+        </section>
+
+        {/* ---------- 右：二维投影 ---------- */}
+        <section className="card drawing-card">
+          <div className="card-head">
+            <h2>标准三视图 <span className="sub">同一几何源自动生成</span></h2>
+            <div className="tool-group" role="group" aria-label="图样显示控制">
+              {([
+                ['showHidden', '虚线'],
+                ['showCenter', '中心线'],
+                ['showGuides', '投影连线'],
+                ['showLabels', '标签'],
+              ] as [keyof typeof drawOpts, string][]).map(([k, label]) => (
+                <button
+                  key={k}
+                  className={`chip-btn toggle${drawOpts[k] ? ' on' : ''}`}
+                  type="button"
+                  aria-pressed={drawOpts[k]}
+                  onClick={() => dispatch({ type: 'set-drawopt', key: k, value: !drawOpts[k] })}
+                >
+                  {label}
+                </button>
+              ))}
+              <span className="tool-sep" aria-hidden="true" />
+              <button className="chip-btn" type="button" onClick={() => drawViewRef.current?.zoomOut()} aria-label="缩小">−</button>
+              <button className="chip-btn" type="button" onClick={() => drawViewRef.current?.fit()} aria-label="适配窗口">适配</button>
+              <button className="chip-btn" type="button" onClick={() => drawViewRef.current?.zoomIn()} aria-label="放大">＋</button>
+              <button className="chip-btn" type="button" onClick={exportSVG}>导出 SVG</button>
+            </div>
+          </div>
+          <DrawingPanel
+            drawing={bundle?.drawing ?? null}
+            opts={drawOpts}
+            loading={building}
+            error={buildError}
+            onRetry={retry}
+            onReady={(v) => (drawViewRef.current = v)}
+            onActiveStroke={setActiveStroke}
+            onHoverStroke={setHoverStroke}
+            onProgress={(t01, label) => {
+              setProgress01(t01);
+              setProgressLabel(label);
+              if (!scrubbing.current) {
+                const el = document.querySelector<HTMLInputElement>('.anim-progress');
+                if (el) el.value = String(Math.round(t01 * 1000));
+              }
+            }}
+            onPlayState={setPlaying}
+          />
+        </section>
+      </div>
+
+      {/* ---------- 底部：教学步骤 + 播放控制 ---------- */}
+      <div className="card wb-bottom">
+        <StepsBar
+          steps={lesson}
+          activeStep={activeStep}
+          stepFirstIndex={stepFirstIndex}
+          playing={playing}
+          progress01={progress01}
+          progressLabel={progressLabel}
+          speed={state.speed}
+          link3d={state.link3d}
+          aiBadge
+          onPlay={() => drawViewRef.current?.toggle()}
+          onStep={() => drawViewRef.current?.step()}
+          onReset={() => drawViewRef.current?.reset()}
+          onSeek={(v) => {
+            scrubbing.current = false;
+            drawViewRef.current?.seek01(v);
+          }}
+          onSpeed={(v) => dispatch({ type: 'set-speed', value: v })}
+          onLink3d={(v) => dispatch({ type: 'set-flag', key: 'link3d', value: v })}
+          onSeekStep={onSeekStep}
+        />
+      </div>
+    </div>
+  );
+}

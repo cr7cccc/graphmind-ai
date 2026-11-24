@@ -1,10 +1,11 @@
 /**
- * SVG 三视图渲染器 + 逐笔动画播放器。
- * 笔画直接来自 Drawing2D（统一几何源）；粗实线用 dashoffset 揭示，
- * 虚线/点画线用 clipPath 沿路径揭示，保留 GB 线型；笔尖指示 + 进度/单步/速度控制。
- * 支持滚轮缩放、拖拽平移、双指捏合（iPhone）、导出独立 SVG。
+ * SVG 三视图渲染器（AnimationEngine 的 DOM 渲染端）。
+ * 笔画直接来自 Drawing2D（统一几何源）；时间轴与播放控制由 AnimationEngine 持有，
+ * 本类只负责：SVG 构建、按 t 应用揭示（粗实线 dashoffset，虚线/点画线 clipPath）、
+ * 笔尖指示、缩放/平移/捏合与导出独立 SVG。保留 GB 线型。
  */
 import type { Drawing2D, Point2, Stroke2D } from '../core/types';
+import { AnimationEngine } from '../engines/AnimationEngine';
 
 export interface DrawOptions {
   showHidden: boolean;
@@ -45,16 +46,14 @@ export class DrawingView {
   onProgress: (t01: number, label: string) => void = () => {};
   onPlayState: (playing: boolean) => void = () => {};
 
+  /** 时间轴与播放状态引擎（对外只读消费，控制经本类转发） */
+  readonly engine = new AnimationEngine();
+
   private container: HTMLElement;
   private svg: SVGSVGElement | null = null;
   private order: Stroke2D[] = [];
   private paths = new Map<number, SVGPathElement>();
   private lengths = new Map<number, number>();
-  private cum: number[] = [];
-  private total = 0;
-  private t = 0;
-  private playing = false;
-  private speed = 1;
   private raf = 0;
   private lastTs = 0;
   private revealPath: SVGPathElement | null = null;
@@ -65,6 +64,7 @@ export class DrawingView {
   private pointers = new Map<number, { x: number; y: number }>();
   private pinchDist = 0;
   private moved = false;
+  private unsubscribe: () => void = this.engine.onChange(() => this.applyProgress());
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -72,7 +72,6 @@ export class DrawingView {
 
   setDrawing(drawing: Drawing2D, opts: DrawOptions): void {
     this.pause();
-    this.t = 0;
     this.order = drawing.order
       .map((id) => drawing.strokes.find((s) => s.id === id)!)
       .filter((s) => s && (s.type === 'visible' || (s.type === 'hidden' && opts.showHidden) || (s.type === 'center' && opts.showCenter)));
@@ -157,13 +156,10 @@ export class DrawingView {
     for (const s of this.order) {
       this.lengths.set(s.id, this.paths.get(s.id)!.getTotalLength());
     }
-    this.cum = [0];
-    for (const s of this.order) {
-      const len = this.lengths.get(s.id)!;
-      const dur = Math.min(2.4, Math.max(0.3, 0.3 + len * 0.018));
-      this.cum.push(this.cum[this.cum.length - 1] + dur);
-    }
-    this.total = this.cum[this.cum.length - 1] || 0;
+    // 时长规则由 AnimationEngine 统一定义（长度 → 秒）
+    const lengths = new Map<number, number>();
+    for (const s of this.order) lengths.set(s.id, this.lengths.get(s.id) ?? 0);
+    this.engine.setTimeline(this.order, lengths);
 
     this.bindNavigation(svg);
     this.applyProgress();
@@ -171,25 +167,21 @@ export class DrawingView {
 
   private applyProgress(): void {
     const N = this.order.length;
+    const t = this.engine.time;
+    const total = this.engine.totalTime;
     if (N === 0 || !this.svg) {
       this.onProgress(0, '暂无图线');
       this.onActiveStroke(null);
       return;
     }
-    let i = N;
-    for (let k = 0; k < N; k++) {
-      if (this.t < this.cum[k + 1]) {
-        i = k;
-        break;
-      }
-    }
-    const frac = i < N ? Math.min(1, Math.max(0, (this.t - this.cum[i]) / (this.cum[i + 1] - this.cum[i]))) : 1;
+    const { index: i, frac } = this.engine.locate(t);
+    const done = t >= total;
 
     for (let k = 0; k < N; k++) {
       const s = this.order[k];
       const p = this.paths.get(s.id)!;
       const L = this.lengths.get(s.id)!;
-      if (k < i || this.t >= this.total) {
+      if (k < i || done) {
         p.style.visibility = 'visible';
         p.removeAttribute('clip-path');
         p.setAttribute('stroke-dashoffset', '0');
@@ -225,25 +217,24 @@ export class DrawingView {
       }
     }
 
-    const active = this.t > 0 && this.t < this.total ? this.order[i] : null;
+    const active = t > 0 && t < total ? this.order[i] : null;
     this.onActiveStroke(active);
     const label =
-      this.t <= 0
+      t <= 0
         ? '逐笔动画 · 待播放'
-        : this.t >= this.total
+        : t >= total
           ? `绘制完成 · 共 ${N} 笔`
           : `第 ${i + 1}/${N} 笔 · ${this.order[i].label}`;
-    this.onProgress(this.total ? this.t / this.total : 0, label);
+    this.onProgress(total ? t / total : 0, label);
+    this.onPlayState(this.engine.isPlaying);
   }
 
   private tick = (ts: number): void => {
-    if (!this.playing) return;
-    const dt = Math.min(0.1, (ts - this.lastTs) / 1000);
+    if (!this.engine.isPlaying) return;
+    const dt = (ts - this.lastTs) / 1000;
     this.lastTs = ts;
-    this.t = Math.min(this.total, this.t + dt * this.speed);
-    this.applyProgress();
-    if (this.t >= this.total) {
-      this.playing = false;
+    const more = this.engine.tick(dt);
+    if (!more) {
       this.onPlayState(false);
       return;
     }
@@ -251,58 +242,51 @@ export class DrawingView {
   };
 
   play(): void {
-    if (this.total === 0) return;
-    if (this.t >= this.total) this.t = 0;
-    this.playing = true;
+    if (this.engine.totalTime === 0) return;
+    this.engine.play();
     this.lastTs = performance.now();
     this.onPlayState(true);
     this.raf = requestAnimationFrame(this.tick);
   }
 
   pause(): void {
-    this.playing = false;
+    this.engine.pause();
     cancelAnimationFrame(this.raf);
     this.onPlayState(false);
   }
 
   toggle(): void {
-    if (this.playing) this.pause();
+    if (this.engine.isPlaying) this.pause();
     else this.play();
   }
 
   step(): void {
     this.pause();
-    const N = this.order.length;
-    if (N === 0 || this.t >= this.total) return;
-    let i = 0;
-    for (let k = 0; k < N; k++) {
-      if (this.t < this.cum[k + 1]) {
-        i = k;
-        break;
-      }
-    }
-    this.t = this.cum[i + 1];
-    this.applyProgress();
+    this.engine.step();
   }
 
   reset(): void {
     this.pause();
-    this.t = 0;
-    this.applyProgress();
+    this.engine.reset();
   }
 
   setSpeed(v: number): void {
-    this.speed = v;
+    this.engine.setSpeed(v);
   }
 
   seek01(v: number): void {
-    this.t = Math.min(1, Math.max(0, v)) * this.total;
+    this.engine.seek01(v);
     this.lastTs = performance.now();
-    this.applyProgress();
+  }
+
+  /** 跳到时间轴第 index 笔（步骤条定位） */
+  seekToIndex(index: number): void {
+    this.pause();
+    this.engine.seekToIndex(index);
   }
 
   get isPlaying(): boolean {
-    return this.playing;
+    return this.engine.isPlaying;
   }
 
   // ---- 缩放 / 平移 ----
@@ -444,6 +428,7 @@ export class DrawingView {
 
   dispose(): void {
     this.pause();
+    this.unsubscribe();
     this.svg?.remove();
     this.svg = null;
   }

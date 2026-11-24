@@ -1,0 +1,56 @@
+/**
+ * GeometryEngine — 统一几何模型与运算。
+ * 唯一入口：SolidSpec + 参数 → 共形水密网格（SolidMesh）。
+ * 3D 渲染、特征边提取、投影可见性全部消费同一份网格 —— 统一几何数据源。
+ * 内部实现位于 src/core（solid / primitives / meshBuilders），本模块是对外契约。
+ */
+import { buildSolid, meshVolume, isPointVisible, type SolidMesh } from '../core/solid';
+import type { Operation, SolidSpec, Vec3 } from '../core/types';
+import type { GeometryBundle } from './spec';
+import { buildDrawing } from '../core/drawing';
+
+export type { SolidMesh };
+
+export interface BuildResult {
+  mesh: SolidMesh;
+  operations: Operation[];
+}
+
+/** 参数校验：越界/缺失返回错误信息（不抛异常，供 UI 即时提示） */
+export function validateParams(spec: SolidSpec, params: Record<string, number>): string | null {
+  for (const def of spec.params) {
+    const v = params[def.key];
+    if (typeof v !== 'number' || !isFinite(v)) return `参数 ${def.label} 缺失或非法`;
+    const max = def.clampMax ? Math.min(def.max, def.clampMax(params)) : def.max;
+    if (v < def.min - 1e-9 || v > max + 1e-9) return `参数 ${def.label} 超出范围 [${def.min}, ${max}] ${def.unit ?? ''}`;
+  }
+  return null;
+}
+
+/** 构建实体（抛出内核错误供上层捕获展示） */
+export function build(spec: SolidSpec, params: Record<string, number>): BuildResult {
+  const operations = spec.build(params);
+  const mesh = buildSolid(operations);
+  return { mesh, operations };
+}
+
+/** 完整重建：网格 + 三视图一次到位（供 store / Reconstruction 复用） */
+export function buildBundle(spec: SolidSpec, params: Record<string, number>): GeometryBundle {
+  const { mesh } = build(spec, params);
+  return {
+    specId: spec.id,
+    specName: spec.name,
+    params: { ...params },
+    mesh,
+    drawing: buildDrawing(mesh),
+    builtAt: Date.now(),
+  };
+}
+
+export function volume(mesh: SolidMesh): number {
+  return meshVolume(mesh);
+}
+
+export function visible(mesh: SolidMesh, point: Vec3, viewDir: Vec3): boolean {
+  return isPointVisible(mesh, point, viewDir);
+}
