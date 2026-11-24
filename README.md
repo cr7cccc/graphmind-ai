@@ -46,6 +46,7 @@ React 单页应用（BrowserRouter），五个页面：
 - **学习记录持久化**：localStorage（版本化 schema，损坏容错），无服务器上传。
 - **导出 SVG**：内联 GB 线型的独立矢量图样。
 - **响应式 + 深浅色**：适配 Windows / macOS / iPhone 主流浏览器。
+- **单元复体几何引擎（阶段03）**：整数网格占用为唯一真值，支持矩形实体并/差/开槽、内部面消除、共面合并、真实棱边、拓扑审计（χ/亏格/体积与面积双路径）与共形网格化；与解析图元内核并列、共享投影管线。任何模型变化严格同步到三视图。见 [CELL_ENGINE.md](./CELL_ENGINE.md)。
 - 未实现能力（手绘识别、AI 增强讲解、云同步）在 UI 中明确标注 `开发中`，无虚假按钮。
 
 ## 技术栈
@@ -63,13 +64,14 @@ React 单页应用（BrowserRouter），五个页面：
 npm install
 npm run dev        # 开发服务器 http://127.0.0.1:5173
 npm run build      # 类型检查 + 生产构建 → dist/
-npm test           # 引擎与几何内核数学验证（node:test，39 项）
+npm test           # 引擎与几何内核数学验证（node:test，60 项）
 npm run typecheck  # tsc --noEmit
 ```
 
 ## 项目记录
 
-- [ARCHITECTURE.md](./ARCHITECTURE.md) — 阶段02 模块地图、数据流、接口契约、后续模块接入方式
+- [ARCHITECTURE.md](./ARCHITECTURE.md) — 模块地图、数据流、接口契约、后续模块接入方式（含阶段03 单元复体层）
+- [CELL_ENGINE.md](./CELL_ENGINE.md) — 单元复体几何引擎：算法原理、复杂度、适用范围、局限与修复记录
 - [PHASE01_PLAN.md](./PHASE01_PLAN.md) — 阶段01 需求分析、平台能力实测、技术路线、数据结构、验收标准、六天计划
 - [PROJECT_STATE.md](./PROJECT_STATE.md) — 阶段状态、已验证项、限制、下一阶段建议
 - [CHANGELOG.md](./CHANGELOG.md) — 版本变更
