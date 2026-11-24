@@ -146,6 +146,7 @@ export function RecordsPage() {
               ['showCenter', '显示中心线'],
               ['showGuides', '显示投影连线'],
               ['showLabels', '显示视图标签'],
+              ['showDims', '显示尺寸标注'],
               ['link3d', '3D 联动高亮'],
             ] as const).map(([key, label]) => {
               const on = key === 'link3d' ? state.link3d : state.drawOpts[key];

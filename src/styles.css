@@ -1060,3 +1060,8 @@ button { font-family: inherit; }
   .history-table { font-size: 11px; }
   .history-table th, .history-table td { padding: 5px 4px; }
 }
+/* 阶段05：尺寸标注 */
+.dims .dim-line { stroke: var(--site-muted); stroke-width: 0.9; fill: none; vector-effect: non-scaling-stroke; }
+.dims .dim-ext { stroke: var(--site-muted); stroke-width: 0.7; fill: none; opacity: .8; vector-effect: non-scaling-stroke; }
+.dims .dim-arrow { fill: var(--site-muted); stroke: none; }
+.dims .dim-text { font-size: 7px; fill: var(--site-text); font-family: inherit; }

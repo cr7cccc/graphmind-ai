@@ -396,6 +396,7 @@ export function WorkbenchPage() {
                 ['showCenter', '中心线'],
                 ['showGuides', '投影连线'],
                 ['showLabels', '标签'],
+                ['showDims', '标注'],
               ] as [keyof typeof drawOpts, string][]).map(([k, label]) => (
                 <button
                   key={k}

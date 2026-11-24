@@ -140,6 +140,18 @@ export interface GuideLine {
   kind: 'align' | 'miter' | 'transfer';
 }
 
+/** 尺寸标注（阶段05）：真实几何尺寸导出的线性标注，图纸绝对坐标 */
+export interface Dimension2D {
+  view: ViewId;
+  /** 被测量的两个端点（图纸绝对坐标） */
+  p: Point2;
+  q: Point2;
+  /** 标注值 mm（来自几何包围盒，非预设） */
+  value: number;
+  /** 尺寸线放置侧 */
+  place: 'below' | 'left' | 'right';
+}
+
 export interface DrawingStats {
   triangles: number;
   edges: number;
@@ -153,6 +165,8 @@ export interface Drawing2D {
   /** 逐笔动画的绘制顺序（笔画 id） */
   order: number[];
   guides: GuideLine[];
+  /** 尺寸标注（阶段05，真实尺寸） */
+  dimensions: Dimension2D[];
   views: Record<ViewId, ViewLayout>;
   width: number;
   height: number;

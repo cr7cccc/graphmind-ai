@@ -36,10 +36,17 @@ export function DrawingPanel(props: Props) {
     view.onProgress = (t, label) => cbRef.current.onProgress?.(t, label);
     view.onPlayState = (p) => cbRef.current.onPlayState?.(p);
     viewRef.current = view;
+    // 仅开发环境的 QA 钩子（生产构建不含）：供自动化验证读取/导出图样
+    if (import.meta.env.DEV) {
+      (window as unknown as { __GM_DRAW__?: DrawingView }).__GM_DRAW__ = view;
+    }
     cbRef.current.onReady?.(view);
     return () => {
       view.dispose();
       viewRef.current = null;
+      if (import.meta.env.DEV) {
+        delete (window as unknown as { __GM_DRAW__?: DrawingView }).__GM_DRAW__;
+      }
       cbRef.current.onReady?.(null);
     };
   }, []);
@@ -49,7 +56,7 @@ export function DrawingPanel(props: Props) {
       viewRef.current.setDrawing(drawing, opts);
     }
     // opts 变化时同样重设（显隐开关即时生效）
-  }, [drawing, opts.showHidden, opts.showCenter, opts.showGuides, opts.showLabels]);
+  }, [drawing, opts.showHidden, opts.showCenter, opts.showGuides, opts.showLabels, opts.showDims]);
 
   return (
     <div className="drawing2d" ref={containerRef} aria-label="标准三视图图样">

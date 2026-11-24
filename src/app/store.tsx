@@ -68,6 +68,7 @@ export interface DrawOpts {
   showCenter: boolean;
   showGuides: boolean;
   showLabels: boolean;
+  showDims: boolean;
 }
 
 interface State {
@@ -103,6 +104,7 @@ function initialState(): State {
       showCenter: settings.showCenter,
       showGuides: settings.showGuides,
       showLabels: settings.showLabels,
+      showDims: settings.showDims,
     },
     link3d: settings.link3d,
     wireframe: false,

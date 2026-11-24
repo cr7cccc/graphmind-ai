@@ -1,14 +1,42 @@
 # PROJECT_STATE — GraphMind AI
 
-## 当前阶段：阶段04（三维模型渲染与交互系统）— 已完成并验证；发布待连接器恢复
+## 当前阶段：阶段05（工程图学三视图投影系统）— 已完成并验证
 
-站点：`GraphMind AI 智绘`（Qoder Sites，`.GraphMind AI 智绘.qoder.site`；当前线上仍为 0.3.0 发布态）
-版本：0.5.0
-检查点：git 提交 `phase-04`（前序 `phase-03`、`phase-02`、`phase-01`、`phase-1-core`）
-算法文档：[CELL_ENGINE.md](./CELL_ENGINE.md) · 架构文档：[ARCHITECTURE.md](./ARCHITECTURE.md)
-交互实测脚本：`scripts/verify04.mjs`（puppeteer-core + 系统 Edge headless + SwiftShader 真实 WebGL，23 项断言）
+站点：`GraphMind AI 智绘`（Qoder Sites；0.5.0 已发布，0.6.0 待本阶段发布）
+版本：0.6.0
+检查点：git 提交 `phase-05`（前序 phase-04/03/02/01/1-core）
+投影文档：[PROJECTION.md](./PROJECTION.md) · 单元引擎：[CELL_ENGINE.md](./CELL_ENGINE.md) · 架构：[ARCHITECTURE.md](./ARCHITECTURE.md)
+实测脚本：`scripts/verify04.mjs`（23 项交互）、`scripts/verify05.mjs`（14 项投影）
 
-## 已完成（阶段04 增量）
+## 已完成（阶段05 增量）
+
+- **精确投影排列**（arrange2d）：相交分割、深度遮挡复核（BVH 探针+二分，不凭面朝向）、共线重合 GB 可见优先合并与去重、容差带重合抑制（保留角点）、重链化与闭合恢复。
+- **尺寸标注**：4 条真实尺寸线性标注（界线/尺寸线/箭头/文本），showDims 开关贯通 UI/设置/持久化/SVG 导出。
+- **装配升级**：drawing.ts 以精确排列替换采样修剪；投影连线/45°/宽相等传递线保留并验证。
+- **联动**：笔画 source3D 与二维点一一对应（≤0.01 mm），单击/悬停/动画→三维高亮。
+- **测试**：7 项手算投影期望 + 全模型不变量；浏览器 14 项。
+
+## 已验证（真实运行）
+
+- 单元/集成 **73/73**；浏览器 verify04 **23/23**、verify05 **14/14**；tsc 0 错误；构建 gzip 286.21 KB。
+- 手算对照：长方体/双阶梯/开槽/孔板 轮廓角点、隐藏线数量与位置、俯视图交线、三等关系、标注数值全部一致；全 15 模型无隐藏∩可见重合、无同类型重合、无零长线。
+
+## 已知限制（如实记录）
+
+1. 曲线轮廓/相贯线为 96 段离散近似；剖视/斜视/向视图/半径直径角度标注未实现（见 PROJECTION.md §6）。
+2. 容差带 0.08 mm 内的“几乎重合”线按重合处理（教学模型最小特征 10 mm，不受影响）。
+3. 联动精度 ≤0.01 mm（排列容差）。
+4. 阶段02 遗留：手绘识别/AI 讲解/云同步为开发中。
+
+## 下一阶段建议（阶段06 候选）
+
+- 手绘识别 RecognitionEngine（复用 viewSignature 比对，禁止模拟识别）。
+- 解析圆弧 SVG 弧拟合、剖视图（GB 剖面线）、半径/直径标注。
+- 练习扩展：补图补线/三视图互推/多解判定。
+
+## 阶段04 存档摘要
+
+### 阶段04 已完成
 
 - **cells 引擎接入统一管线**：`SolidSpec.cellBuild` + `CELL_MODEL_LIBRARY`（6 个参数化单元模型）+ `ALL_MODEL_LIBRARY/findSpec`；`GeometryEngine.build` 分支走阶段03 引擎并强制拓扑审计通过；工作台模型库/首页统计/状态解析统一使用全库（15 模型）。
 - **Viewer3D 重写**：拖动旋转、滚轮/双指捏合缩放、右键/双指平移、四视角+复位、实体/线框/透明、透视/正交切换、网格/坐标轴开关、角落三轴方向指示器、Line2 可见棱边强调、单击选面/Shift+单击选棱边高亮与清除、模型切换 GPU 资源释放、ResizeObserver 自适应、WebGL 上下文丢失回调。
@@ -17,19 +45,19 @@
 - **资源生命周期**：store 旧 bundle 几何在新 bundle 提交后 dispose；Viewer3D 折痕/选中/网格/轴/材质逐项释放；实测连续加载 9 模型 GPU 几何计数无累积。
 - **DEV-only QA 钩子**：`window.__GM_VIEWER__` + `debugState()/memoryInfo()/projectToScreen()`（仅开发构建）。
 
-## 已验证（真实运行）
+### 阶段04 验证
 
 - 单元测试 **66/66 通过**（39 旧 + 21 阶段03 + 6 阶段04 集成）。
 - 浏览器实测 **23/23 通过**（真实 headless Edge + SwiftShader WebGL，非截图推断）：旋转 Δq=0.590；滚轮 153→135→173；俯/正/左视相机坐标断言与等轴测复位；正交 OrthographicCamera/透视 PerspectiveCamera；透明 opacity=0.32；线框 wireframe=true；网格/轴开关；面拾取“平面·法向 X·面积 800mm²”；棱边拾取“长 20.0mm (60,0,0)→(60,0,20)”；清除选中；连续加载 9 模型均真实渲染；GPU 几何 17→16 无泄漏；窗口缩放 canvas 912→632；420px 单列；控制台无错误；WebGL 不可用提示与二维入口跳转。
 - `tsc --noEmit` 0 错误；构建通过（JS gzip 283.75 KB）。
 - 集成测试：cellBuild 规格 bundle 与直接 cells 路径**逐笔同源**（笔画/视图布局/包围盒/三角数/体积一致）。
 
-## 发布状态（如实记录）
+### 阶段04 发布状态（0.5.0 已于连接器恢复后发布验证）
 
 - 会话中途 **Sites MCP 连接器与 browser-use 连接器断开**；浏览器实测改用 puppeteer-core + 系统 Edge 完成（真实渲染）。
 - 按 sites-hosting 规范：Sites 工具不可用时报告宿主/插件加载失败并**保留发布请求待重试**。dist 已构建并验证；未创建新草稿、未改动站点身份。连接器恢复后以新 actionId 对既有 projectId 重新 prepare/publish。
 
-## 已知限制（如实记录）
+### 阶段04 限制
 
 1. 单元模型为轴对齐整数网格（斜面/曲面由解析内核负责）；最小特征 1 单元。
 2. 投影管线共线重合笔线未去重（既有行为，不影响几何正确性）。
@@ -37,14 +65,14 @@
 4. 阶段02 遗留：手绘识别/AI 讲解/云同步为开发中。
 5. 发布待 Sites 连接器恢复（见上）。
 
-## 下一阶段建议（阶段05 候选）
+### 阶段04 后续建议（已由阶段05 落实投影部分）
 
 - 连接器恢复后立即发布 0.5.0 并做线上验收。
 - 投影重合笔线去重、解析圆弧 SVG 美化。
 - 手绘识别 RecognitionEngine（复用 viewSignature 比对）。
 - 自适应网格/通用 B-rep 适配器扩展斜面曲面。
 
-## 阶段03 存档摘要
+### 阶段03 存档摘要
 
 - **单元复体几何引擎**（`src/cells/`）：`CellSolid` 整数网格占用为唯一真值；并/差/开槽为集合运算（幂等、精确）。
 - **边界构造链**：六向边界四边形发射（内部面消除）→ 共面连通分量合并（非凸/带孔面片）→ 定向环追踪（内部在左、最右转）→ 共线顶点折叠（度数=2 且两侧面片对相同）→ 极大棱边；整数键顶点/棱边去重；重复顶点/线段清理。
@@ -62,5 +90,5 @@
 
 - 源码在本目录；`npm ci && npm run build` 重建 dist；`npm test` 66 项；`node scripts/verify04.mjs` 浏览器交互实测（需 dev server）。
 - 站点身份与发布数据在 `.GraphMind AI 智绘.qoder.site`（由 Sites 工具维护，勿手改）。
-- 历史检查点见 git log（phase-1-core → phase-01 → phase-02 → phase-03 → phase-04）。
+- 历史检查点见 git log（phase-1-core → phase-01 → phase-02 → phase-03 → phase-04 → phase-05）。
 - 发布重试：Sites 连接器恢复后，对既有 projectId `01a20cf9-9bc0-744b-af26-33c5412965f7` 以新 actionId、webDirectory=dist、spa=true 执行 prepare → publish → 验证 published:true。

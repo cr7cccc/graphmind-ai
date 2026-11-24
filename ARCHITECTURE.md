@@ -146,4 +146,9 @@
 | 自适应 | ResizeObserver 更新双相机/LineMaterial resolution/scissor |
 | 降级 | webglcontextlost 回调 + 构造失败 → UI 提示与二维学习入口 |
 
-**QA 钩子（仅 DEV）**：`window.__GM_VIEWER__`、`debugState()`、`memoryInfo()`、`projectToScreen()`；生产构建不含。实测脚本 `scripts/verify04.mjs`（puppeteer-core + 系统 Edge headless + SwiftShader）。
+**QA 钩子（仅 DEV）**：`window.__GM_VIEWER__`、`window.__GM_DRAW__`、`debugState()`、`memoryInfo()`、`projectToScreen()`；生产构建不含。实测脚本 `scripts/verify04.mjs`、`scripts/verify05.mjs`（puppeteer-core + 系统 Edge headless + SwiftShader）。
+
+## 十、阶段05 增补：精确投影排列（src/core/arrange2d.ts）
+
+投影管线：特征边 → 正交映射 → 可见性初分（project.ts 采样射线）→ **arrange2d 精确排列**（相交分割 → 逐原子深度复核+二分边界 → 共线重合 GB 可见优先合并/去重 → 容差带重合抑制 → 重链化）→ drawing.ts 装配（中心线/连线/45°/尺寸标注/逐笔顺序）→ drawing2d.ts SVG 渲染与导出。
+数据契约新增 `Drawing2D.dimensions`（真实尺寸线性标注）与 `DrawOptions.showDims`。算法原理/复杂度/不支持类型见 PROJECTION.md。

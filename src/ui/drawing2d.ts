@@ -12,6 +12,7 @@ export interface DrawOptions {
   showCenter: boolean;
   showGuides: boolean;
   showLabels: boolean;
+  showDims: boolean;
 }
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -32,6 +33,10 @@ function pathD(pts: Point2[], closed: boolean): string {
   for (let i = 1; i < pts.length; i++) d += ` L ${pts[i].x.toFixed(3)} ${pts[i].y.toFixed(3)}`;
   if (closed) d += ' Z';
   return d;
+}
+
+function dist(a: Point2, b: Point2): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
 function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
@@ -142,6 +147,54 @@ export class DrawingView {
         lg.appendChild(t);
       }
       svg.appendChild(lg);
+    }
+
+    // 尺寸标注（阶段05）：尺寸线 + 箭头 + 界线 + 真实数值
+    if (opts.showDims && drawing.dimensions) {
+      const dg = el('g', { class: 'dims' });
+      const OFF = 9;
+      const arrow = (at: Point2, dir: { x: number; y: number }): void => {
+        const L = 3.2, W = 1.1;
+        const bx = at.x - dir.x * L, by = at.y - dir.y * L;
+        const px = -dir.y, py = dir.x;
+        dg.appendChild(el('path', {
+          d: `M ${at.x} ${at.y} L ${bx + px * W} ${by + py * W} L ${bx - px * W} ${by - py * W} Z`,
+          class: 'dim-arrow',
+        }));
+      };
+      for (const d of drawing.dimensions) {
+        let a: Point2, b: Point2, ea: Point2, eb: Point2, tx: number, ty: number, rot = 0;
+        if (d.place === 'below') {
+          a = { x: d.p.x, y: d.p.y + OFF };
+          b = { x: d.q.x, y: d.q.y + OFF };
+          ea = d.p; eb = d.q;
+          tx = (a.x + b.x) / 2; ty = a.y - 1.5;
+        } else if (d.place === 'left') {
+          a = { x: d.p.x - OFF, y: d.p.y };
+          b = { x: d.q.x - OFF, y: d.q.y };
+          ea = d.p; eb = d.q;
+          tx = a.x - 1.5; ty = (a.y + b.y) / 2; rot = -90;
+        } else {
+          a = { x: d.p.x + OFF, y: d.p.y };
+          b = { x: d.q.x + OFF, y: d.q.y };
+          ea = d.p; eb = d.q;
+          tx = a.x + 1.5; ty = (a.y + b.y) / 2; rot = 90;
+        }
+        dg.appendChild(el('path', { d: `M ${ea.x} ${ea.y} L ${a.x} ${a.y}`, class: 'dim-ext' }));
+        dg.appendChild(el('path', { d: `M ${eb.x} ${eb.y} L ${b.x} ${b.y}`, class: 'dim-ext' }));
+        dg.appendChild(el('path', { d: `M ${a.x} ${a.y} L ${b.x} ${b.y}`, class: 'dim-line' }));
+        const ux = (b.x - a.x) / (dist(a, b) || 1);
+        const uy = (b.y - a.y) / (dist(a, b) || 1);
+        arrow(a, { x: -ux, y: -uy });
+        arrow(b, { x: ux, y: uy });
+        const t = el('text', {
+          x: tx, y: ty, class: 'dim-text', 'text-anchor': 'middle',
+          transform: rot ? `rotate(${rot} ${tx} ${ty})` : '',
+        });
+        t.textContent = String(Math.round(d.value * 10) / 10);
+        dg.appendChild(t);
+      }
+      svg.appendChild(dg);
     }
 
     this.pen = el('g', { class: 'pen' });
@@ -411,6 +464,13 @@ export class DrawingView {
         p.setAttribute('stroke', '#9db4d0');
         p.setAttribute('stroke-width', '1');
         p.setAttribute('stroke-dasharray', '2 3');
+        p.setAttribute('fill', 'none');
+      } else if (cls.includes('dim-arrow')) {
+        p.setAttribute('fill', '#3c4a60');
+        p.setAttribute('stroke', 'none');
+      } else if (cls.includes('dim-line') || cls.includes('dim-ext')) {
+        p.setAttribute('stroke', '#3c4a60');
+        p.setAttribute('stroke-width', '0.8');
         p.setAttribute('fill', 'none');
       }
       p.setAttribute('fill', 'none');

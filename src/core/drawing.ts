@@ -1,18 +1,24 @@
 /**
- * 三视图装配（第一角投影 GB）：
+ * 三视图装配（第一角投影 GB，阶段05 升级）：
  *   主视图 (x, z) 左上；俯视图 (x, y) 在主视图正下方（长对正）；
  *   左视图 (-y, z) 在主视图正右方（高平齐）；俯视图高 = 左视图宽（宽相等）。
- * 布局偏移与投影连线（含 45° 辅助线）全部由同一坐标映射推导。
+ * 布局偏移、投影连线（含 45° 辅助线）与尺寸标注全部由同一坐标映射/几何尺寸推导。
+ *
+ * 线段处理（阶段05）：初分可见/隐藏投影线段 → arrange2d 精确排列
+ * （相交分割、共线重合区间按 GB 可见优先合并、BVH 深度遮挡复核与二分边界、重链化）。
+ * 不再使用采样式重叠修剪，重合/相交区间为精确区间运算。
  */
-import type { Drawing2D, GuideLine, Point2, Stroke2D, Vec3, ViewId, ViewLayout } from './types';
+import type { Dimension2D, Drawing2D, GuideLine, Point2, Stroke2D, Vec3, ViewId, ViewLayout } from './types';
 import { VIEW_META, VIEW_ORDER } from './types';
 import type { SolidMesh } from './solid';
-import { extractViewPolylines, VIEW_DIRS, type Polyline3D } from './edges';
+import { extractViewPolylines, VIEW_DIRS } from './edges';
 import { classifyViewPolylines } from './project';
+import { arrangeView, type ProjSeg } from './arrange2d';
 import { centerFeatures } from './centerlines';
 
 type Mapper = (p: Vec3) => Point2;
 
+/** 第一角投影坐标映射（统一比例 1:1 mm，视图间仅平移偏移） */
 function mappers(mesh: SolidMesh): Record<ViewId, Mapper> {
   const { min, max } = mesh.bbox;
   return {
@@ -22,196 +28,8 @@ function mappers(mesh: SolidMesh): Record<ViewId, Mapper> {
   };
 }
 
-function mapPolyline(pl: Polyline3D, map: Mapper): { points: Point2[]; closed: boolean } {
-  return { points: pl.points.map(map), closed: pl.closed };
-}
-
 function dist2(a: Point2, b: Point2): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
-}
-
-function pointSegDist(p: Point2, a: Point2, b: Point2): number {
-  const abx = b.x - a.x;
-  const aby = b.y - a.y;
-  const len2 = abx * abx + aby * aby;
-  if (len2 === 0) return dist2(p, a);
-  let t = ((p.x - a.x) * abx + (p.y - a.y) * aby) / len2;
-  t = Math.max(0, Math.min(1, t));
-  return Math.hypot(p.x - (a.x + abx * t), p.y - (a.y + aby * t));
-}
-
-function polylineSignature(pts: Point2[], closed: boolean): string {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  let cx = 0, cy = 0, len = 0;
-  const n = pts.length;
-  const segCount = closed ? n : n - 1;
-  for (let i = 0; i < n; i++) {
-    const p = pts[i];
-    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
-    minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
-    cx += p.x; cy += p.y;
-  }
-  for (let i = 0; i < segCount; i++) len += dist2(pts[i], pts[(i + 1) % n]);
-  const r = (v: number) => Math.round(v * 100) / 100;
-  return `${r(minX)}_${r(minY)}_${r(maxX)}_${r(maxY)}_${r(cx / n)}_${r(cy / n)}_${r(len)}_${closed ? 1 : 0}`;
-}
-
-/** 重采样折线（2D）用于重叠检测 */
-function resample2D(pts: Point2[], closed: boolean, spacing: number): Point2[] {
-  const out: Point2[] = [];
-  const n = pts.length;
-  const segCount = closed ? n : n - 1;
-  for (let i = 0; i < segCount; i++) {
-    const a = pts[i];
-    const b = pts[(i + 1) % n];
-    out.push(a);
-    const len = dist2(a, b);
-    const k = Math.max(0, Math.ceil(len / spacing) - 1);
-    for (let j = 1; j <= k; j++) {
-      const t = j / (k + 1);
-      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-    }
-  }
-  if (!closed) out.push(pts[n - 1]);
-  return out;
-}
-
-function liesOnVisible(pts: Point2[], closed: boolean, visible: { points: Point2[]; closed: boolean }[], tol: number, spacing: number): boolean {
-  const samples = resample2D(pts, closed, spacing);
-  for (const s of samples) {
-    let on = false;
-    for (const v of visible) {
-      const m = v.points.length;
-      const segCount = v.closed ? m : m - 1;
-      for (let i = 0; i < segCount; i++) {
-        if (pointSegDist(s, v.points[i], v.points[(i + 1) % m]) <= tol) {
-          on = true;
-          break;
-        }
-      }
-      if (on) break;
-    }
-    if (!on) return false;
-  }
-  return true;
-}
-
-/** 采样点是否与可见轮廓“共线重合”（距离近且切线平行），用于修剪隐藏线重合段 */
-function overlapFlags(
-  samples: Point2[],
-  closed: boolean,
-  visible: { points: Point2[]; closed: boolean }[],
-  tol: number,
-): boolean[] {
-  const n = samples.length;
-  const flags = new Array<boolean>(n).fill(false);
-  for (let i = 0; i < n; i++) {
-    const prev = samples[(i - 1 + n) % n];
-    const next = samples[(i + 1) % n];
-    let tx = next.x - prev.x;
-    let ty = next.y - prev.y;
-    const tl = Math.hypot(tx, ty) || 1;
-    tx /= tl;
-    ty /= tl;
-    for (const v of visible) {
-      const m = v.points.length;
-      const segCount = v.closed ? m : m - 1;
-      for (let j = 0; j < segCount; j++) {
-        const a = v.points[j];
-        const b = v.points[(j + 1) % m];
-        if (pointSegDist(samples[i], a, b) > tol) continue;
-        let sx = b.x - a.x;
-        let sy = b.y - a.y;
-        const sl = Math.hypot(sx, sy) || 1;
-        sx /= sl;
-        sy /= sl;
-        if (Math.abs(tx * sy - ty * sx) < 0.25) {
-          flags[i] = true;
-          break;
-        }
-      }
-      if (flags[i]) break;
-    }
-  }
-  return flags;
-}
-
-/** 按重合标记切分隐藏折线，保留非重合段（角点接触不修剪） */
-function trimHidden(
-  pts: Point2[],
-  closed: boolean,
-  visible: { points: Point2[]; closed: boolean }[],
-  tol: number,
-  spacing: number,
-): { points: Point2[]; closed: boolean }[] {
-  const samples = resample2D(pts, closed, spacing);
-  const flags = overlapFlags(samples, closed, visible, tol);
-  const m = samples.length;
-  const keep = flags.map((f) => !f);
-  const segCount = closed ? m : m - 1;
-  const segKeep: boolean[] = [];
-  for (let i = 0; i < segCount; i++) segKeep.push(keep[i] && keep[(i + 1) % m]);
-  if (segKeep.every((k) => k)) return [{ points: pts, closed }];
-  if (segKeep.every((k) => !k)) return [];
-
-  const runs: { start: number; len: number }[] = [];
-  if (closed) {
-    let sw = 0;
-    for (let k = 0; k < segCount; k++) {
-      if (segKeep[k] !== segKeep[(k + 1) % segCount]) {
-        sw = (k + 1) % segCount;
-        break;
-      }
-    }
-    let i = sw;
-    let covered = 0;
-    while (covered < segCount) {
-      if (segKeep[i % segCount]) {
-        let len = 0;
-        while (len < segCount - covered && segKeep[(i + len) % segCount]) len++;
-        runs.push({ start: i, len });
-        covered += len;
-        i += len;
-      } else {
-        covered++;
-        i++;
-      }
-    }
-  } else {
-    let i = 0;
-    while (i < segCount) {
-      if (segKeep[i]) {
-        let len = 0;
-        while (i + len < segCount && segKeep[i + len]) len++;
-        runs.push({ start: i, len });
-        i += len;
-      } else i++;
-    }
-  }
-  const out: { points: Point2[]; closed: boolean }[] = [];
-  for (const run of runs) {
-    const piece: Point2[] = [];
-    for (let k = 0; k <= run.len; k++) piece.push(samples[(run.start + k) % m]);
-    if (piece.length >= 2) out.push({ points: simplify2D(piece, tol), closed: false });
-  }
-  return out;
-}
-
-/** 2D 共线简化 */
-function simplify2D(pts: Point2[], tol: number): Point2[] {
-  if (pts.length <= 2) return pts;
-  const out: Point2[] = [pts[0]];
-  for (let i = 1; i < pts.length - 1; i++) {
-    const a = out[out.length - 1];
-    const b = pts[i];
-    const c = pts[i + 1];
-    const ax = c.x - a.x, ay = c.y - a.y;
-    const bx = b.x - a.x, by = b.y - a.y;
-    const base = Math.hypot(ax, ay) || 1;
-    if (Math.abs(ax * by - ay * bx) / base > tol) out.push(b);
-  }
-  out.push(pts[pts.length - 1]);
-  return out;
 }
 
 const TYPE_LABEL: Record<Stroke2D['type'], string> = {
@@ -239,8 +57,6 @@ export function buildDrawing(mesh: SolidMesh): Drawing2D {
   const strokes: Stroke2D[] = [];
   let nextId = 0;
   let edgeCount = 0;
-  const tol = mesh.scale * 1e-3;
-  const spacing = mesh.scale * 0.02;
 
   const addStroke = (
     view: ViewId,
@@ -268,33 +84,26 @@ export function buildDrawing(mesh: SolidMesh): Drawing2D {
     const { visible, hidden } = classifyViewPolylines(mesh, polylines, view);
     const map = maps[view];
 
-    const vis2D = visible.map((pl) => mapPolyline(pl, map));
-    const hid2D = hidden.map((pl) => mapPolyline(pl, map));
-
-    // 去重（如通孔上下口投影重合）
-    const seen = new Set<string>();
-    const visDedup: typeof vis2D = [];
-    for (let i = 0; i < vis2D.length; i++) {
-      const sig = polylineSignature(vis2D[i].points, vis2D[i].closed);
-      if (seen.has(sig)) continue;
-      seen.add(sig);
-      visDedup.push(vis2D[i]);
-      addStroke(view, 'visible', vis2D[i].points, vis2D[i].closed, visible[i].points);
-    }
-    const hidSeen = new Set<string>();
-    for (let i = 0; i < hid2D.length; i++) {
-      // 修剪与可见轮廓共线重合的子段（GB 可见优先），保留角点接触
-      const pieces = trimHidden(hid2D[i].points, hid2D[i].closed, visDedup, tol, spacing);
-      for (const piece of pieces) {
-        const sig = polylineSignature(piece.points, piece.closed);
-        if (hidSeen.has(sig)) continue;
-        hidSeen.add(sig);
-        addStroke(view, 'hidden', piece.points, piece.closed, hidden[i].points);
+    const segs: ProjSeg[] = [];
+    const pushSegs = (pls: typeof visible, type: ProjSeg['type']): void => {
+      for (const pl of pls) {
+        const n = pl.points.length;
+        const segCount = pl.closed ? n : n - 1;
+        for (let i = 0; i < segCount; i++) {
+          const a3 = pl.points[i];
+          const b3 = pl.points[(i + 1) % n];
+          segs.push({ a: map(a3), b: map(b3), type, sa: a3, sb: b3 });
+        }
       }
-    }
+    };
+    pushSegs(visible, 'visible');
+    pushSegs(hidden, 'hidden');
+    const arranged = arrangeView(mesh, view, segs);
+    for (const pl of arranged.visible) addStroke(view, 'visible', pl.points, pl.closed, pl.source);
+    for (const pl of arranged.hidden) addStroke(view, 'hidden', pl.points, pl.closed, pl.source);
   }
 
-  // 中心线：来自图元元数据
+  // 中心线：来自图元元数据（与轮廓共享同一几何源）
   const features = centerFeatures(mesh.operations);
   const centerSeen = new Set<string>();
   for (const view of VIEW_ORDER) {
@@ -360,6 +169,14 @@ export function buildDrawing(mesh: SolidMesh): Drawing2D {
     });
   }
 
+  // 尺寸标注（阶段05）：数值来自几何包围盒（mm），位置由视图布局推导
+  const dimensions: Dimension2D[] = [
+    { view: 'front', p: { x: fx, y: fy + Z }, q: { x: fx + X, y: fy + Z }, value: X, place: 'below' },
+    { view: 'front', p: { x: fx, y: fy }, q: { x: fx, y: fy + Z }, value: Z, place: 'left' },
+    { view: 'top', p: { x: tx + X, y: ty }, q: { x: tx + X, y: ty + Y }, value: Y, place: 'right' },
+    { view: 'left', p: { x: lx, y: ly + Z }, q: { x: lx + Y, y: ly + Z }, value: Y, place: 'below' },
+  ];
+
   const views: Record<ViewId, ViewLayout> = {
     front: { id: 'front', x: fx, y: fy, w: X, h: Z, ...VIEW_META.front },
     top: { id: 'top', x: tx, y: ty, w: X, h: Y, ...VIEW_META.top },
@@ -386,9 +203,10 @@ export function buildDrawing(mesh: SolidMesh): Drawing2D {
     strokes,
     order,
     guides,
+    dimensions,
     views,
-    width: padL + X + gap + Y + padR,
-    height: padT + Z + gap + Y + padB,
+    width: padL + X + gap + Y + padR + 14,
+    height: padT + Z + gap + Y + padB + 12,
     stats: {
       triangles: mesh.triangles.length / 3,
       edges: edgeCount,

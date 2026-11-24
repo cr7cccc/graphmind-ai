@@ -10,6 +10,7 @@ export interface Settings {
   showCenter: boolean;
   showGuides: boolean;
   showLabels: boolean;
+  showDims: boolean;
   link3d: boolean;
 }
 
@@ -65,6 +66,7 @@ const DEFAULT_SETTINGS: Settings = {
   showCenter: true,
   showGuides: true,
   showLabels: true,
+  showDims: true,
   link3d: true,
 };
 
