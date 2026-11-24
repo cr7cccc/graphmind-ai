@@ -9,6 +9,7 @@ import { WorkbenchPage } from './pages/WorkbenchPage';
 import { ProblemsPage } from './pages/ProblemsPage';
 import { RecordsPage } from './pages/RecordsPage';
 import { HelpPage } from './pages/HelpPage';
+import { SolverPage } from './pages/SolverPage';
 import { ErrorBoundary } from './ErrorBoundary';
 import { storage } from '../engines/StorageService';
 
@@ -16,6 +17,7 @@ const NAV = [
   { to: '/', label: '首页', end: true },
   { to: '/workbench', label: '工作台', end: false },
   { to: '/problems', label: '题库', end: false },
+  { to: '/solver', label: '求解', end: false },
   { to: '/records', label: '学习记录', end: false },
   { to: '/help', label: '帮助', end: false },
 ];
@@ -112,6 +114,7 @@ export function App() {
             <Route path="/" element={<HomePage />} />
             <Route path="/workbench" element={<WorkbenchPage />} />
             <Route path="/problems" element={<ProblemsPage />} />
+            <Route path="/solver" element={<SolverPage />} />
             <Route path="/records" element={<RecordsPage />} />
             <Route path="/help" element={<HelpPage />} />
             <Route path="*" element={<NotFoundPage />} />

@@ -1065,3 +1065,32 @@ button { font-family: inherit; }
 .dims .dim-ext { stroke: var(--site-muted); stroke-width: 0.7; fill: none; opacity: .8; vector-effect: non-scaling-stroke; }
 .dims .dim-arrow { fill: var(--site-muted); stroke: none; }
 .dims .dim-text { font-size: 7px; fill: var(--site-text); font-family: inherit; }
+
+/* 阶段06：求解工作台 */
+.solver-layout { display: grid; grid-template-columns: 360px 1fr; gap: 14px; align-items: start; }
+.solver-controls .setting-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; font-size: 13px; }
+.solver-controls select { max-width: 200px; }
+.solver-known { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 10px; }
+.solver-known figure { margin: 0; }
+.solver-known .mini-view { width: 100%; height: 110px; border: 1px solid var(--site-border); border-radius: 8px; background: #fff; }
+.solver-known figcaption { font-size: 11px; color: var(--site-muted); text-align: center; padding-top: 3px; }
+.solver-dims { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 10px; }
+.solver-dims label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--site-muted); }
+.solver-dims input { width: 100%; }
+.check-row { display: flex; gap: 8px; align-items: center; font-size: 12.5px; padding: 3px 0; }
+.solve-banner { border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--site-border); font-size: 13px; }
+.solve-banner p { margin: 4px 0; line-height: 1.55; }
+.solve-banner .solve-meta { font-size: 11.5px; color: var(--site-muted); }
+.solve-banner.unique { background: color-mix(in srgb, #2f9e63 12%, transparent); border-color: #2f9e63; }
+.solve-banner.multiple { background: color-mix(in srgb, #d9822b 14%, transparent); border-color: #d9822b; }
+.solve-banner.contradiction, .solve-banner.insufficient, .solve-banner.unsupported, .solve-banner.timeout { background: color-mix(in srgb, #d0453c 12%, transparent); border-color: #d0453c; }
+.solver-cands { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.candidate-card { border: 1px solid var(--site-border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.candidate-card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.score-badge.hull { background: #5b6472; }
+.cand-missing { display: flex; flex-direction: column; gap: 4px; }
+.cand-missing .mini-view { width: 100%; height: 130px; border: 1px solid var(--site-border); border-radius: 8px; background: #fff; }
+.cand-missing span { font-size: 11px; color: var(--site-muted); }
+.cand-diff { font-size: 12px; margin: 0; line-height: 1.5; }
+.cand-params { font-size: 11px; color: var(--site-muted); margin: 0; word-break: break-all; }
+@media (max-width: 1000px) { .solver-layout { grid-template-columns: 1fr; } }

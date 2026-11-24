@@ -23,13 +23,14 @@ SolidSpec.build(params) → Operation[]
 
 ## 产品结构（阶段02）
 
-React 单页应用（BrowserRouter），五个页面：
+React 单页应用（BrowserRouter），六个页面：
 
 - **首页**：痛点→能力映射、核心学习流程、真实统计。
 - **智能绘图工作台**：左（题目/知识点/数据源/读图反求）· 中（三维模型）· 右（标准三视图）· 底（教学步骤条 + 播放控制）四区布局。
 - **交互题库**：10 道例题（分类/难度筛选、加载到工作台）+ 补画第三视图快速练习（实时出题、即时判定）。
 - **学习记录**：本机计分环、分模型正确率、答题历史、偏好设置。
 - **帮助**：使用指南、工程图学速查、限制如实说明与路线图。
+- **求解工作台**：已知两视图 → 视觉壳可行域 + 受限候选搜索 + 重投影验证 → 第三视图与三维候选；多解显式列出、可补充尺寸/特征约束缩小范围；未穷尽不宣称唯一。
 
 底层为**九大引擎模块**（`src/engines/`，见 [ARCHITECTURE.md](./ARCHITECTURE.md)）：GeometryEngine / ProjectionEngine / ReconstructionEngine / AnimationEngine / ExerciseEngine / AITutor / ProblemLibrary / StorageService + 表现层 ModelViewer，坐标、单位、投影方向以 `spec.ts` 为唯一定义点。
 
@@ -65,10 +66,11 @@ React 单页应用（BrowserRouter），五个页面：
 npm install
 npm run dev        # 开发服务器 http://127.0.0.1:5173
 npm run build      # 类型检查 + 生产构建 → dist/
-npm test           # 引擎与几何内核数学验证（node:test，73 项）
+npm test           # 引擎与几何内核数学验证（node:test，86 项）
 npm run typecheck  # tsc --noEmit
 node scripts/verify04.mjs  # 三维交互浏览器实测（需 dev server；headless Edge + SwiftShader，23 项）
 node scripts/verify05.mjs  # 三视图投影浏览器实测（14 项：标注/线型/SVG/联动/同步）
+node scripts/verify06.mjs  # 两视图求解流程浏览器实测（9 项）
 ```
 
 ## 项目记录
@@ -76,6 +78,7 @@ node scripts/verify05.mjs  # 三视图投影浏览器实测（14 项：标注/�
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — 模块地图、数据流、接口契约、后续模块接入方式（含阶段03 单元复体层）
 - [CELL_ENGINE.md](./CELL_ENGINE.md) — 单元复体几何引擎：算法原理、复杂度、适用范围、局限与修复记录
 - [PROJECTION.md](./PROJECTION.md) — 三视图正投影：映射、排列/遮挡算法、GB 可见优先、标注、不支持类型
+- [SOLVER.md](./SOLVER.md) — 两视图求第三视图：约束/视觉壳/搜索预算/重投影验证/多解处理
 - [PHASE01_PLAN.md](./PHASE01_PLAN.md) — 阶段01 需求分析、平台能力实测、技术路线、数据结构、验收标准、六天计划
 - [PROJECT_STATE.md](./PROJECT_STATE.md) — 阶段状态、已验证项、限制、下一阶段建议
 - [CHANGELOG.md](./CHANGELOG.md) — 版本变更

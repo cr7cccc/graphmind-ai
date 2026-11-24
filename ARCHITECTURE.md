@@ -152,3 +152,7 @@
 
 投影管线：特征边 → 正交映射 → 可见性初分（project.ts 采样射线）→ **arrange2d 精确排列**（相交分割 → 逐原子深度复核+二分边界 → 共线重合 GB 可见优先合并/去重 → 容差带重合抑制 → 重链化）→ drawing.ts 装配（中心线/连线/45°/尺寸标注/逐笔顺序）→ drawing2d.ts SVG 渲染与导出。
 数据契约新增 `Drawing2D.dimensions`（真实尺寸线性标注）与 `DrawOptions.showDims`。算法原理/复杂度/不支持类型见 PROJECTION.md。
+
+## 十一、阶段06 增补：两视图求解（src/engines/ThirdViewSolver.ts + /solver）
+
+流程：输入两视图+可选尺寸 → 跨视图约束校验 → 视觉壳（silhouette 拉伸交集）→ 受限族固定包围盒形状格搜索 → 重投影规范化全几何签名验证（仅验证候选入结果）→ 缺失视图生成与同立体去重。状态机 unique/multiple/contradiction/insufficient/unsupported/timeout；预算 maxCandidates/maxMs 与穷尽声明。UI 为第六页面 /solver，候选可载入工作台。详见 SOLVER.md。

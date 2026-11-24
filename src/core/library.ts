@@ -54,7 +54,7 @@ export const MODEL_LIBRARY: SolidSpec[] = [
     description: '轴线垂直 H 面的圆柱，理解轮廓素线与积聚性。',
     params: [
       { key: 'r', label: '半径 r', min: 8, max: 24, step: 1, value: 15, unit: 'mm' },
-      { key: 'h', label: '高度 h', min: 12, max: 48, step: 1, value: 32, unit: 'mm' },
+      { key: 'h', label: '高度 h', min: 12, max: 48, step: 1, value: 30, unit: 'mm' },
     ],
     build: (p) => [
       { op: 'add', primitive: { kind: 'cylinder', radius: p.r, height: p.h, axis: 'z', center: [0, 0, p.h / 2] } },

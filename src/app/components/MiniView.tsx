@@ -27,7 +27,7 @@ export function MiniView({ graphic, pad = 7, title }: { graphic: ViewGraphic; pa
           )}
           className={`lt-${s.type}`}
           fill="none"
-          vector-effect="non-scaling-stroke"
+          vectorEffect="non-scaling-stroke"
           strokeDasharray={DASH[s.type]}
         />
       ))}
