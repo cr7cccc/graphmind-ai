@@ -114,6 +114,16 @@ const exportOk = await page.evaluate(() => {
 });
 check('导出 SVG 含网格/标注/线型', exportOk);
 
+// Hero 文字左内边距（不贴边）
+await page.goto('http://127.0.0.1:5173/', { waitUntil: 'networkidle0' });
+await sleep(400);
+const inset = await page.evaluate(() => {
+  const hero = document.querySelector('.hero');
+  const h2 = document.querySelector('.hero h2');
+  return { heroPadL: parseFloat(getComputedStyle(hero).paddingLeft), gap: h2.getBoundingClientRect().left - hero.getBoundingClientRect().left };
+});
+check('Hero 文字不贴左边缘（内缩≥28px）', inset.heroPadL >= 28 && inset.gap >= 28, JSON.stringify(inset));
+
 check('控制台无错误', errors.length === 0, errors.slice(0, 2).join('|').slice(0, 160));
 
 await browser.close();

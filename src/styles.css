@@ -1376,3 +1376,10 @@ body[data-gm-fullscreen="1"] .topbar, body[data-gm-fullscreen="1"] .footer { dis
 .page-head { margin-bottom: 22px; }
 .page-head h2 { font-size: 26px; letter-spacing: -0.025em; }
 .page-sub { font-size: 14.5px; line-height: 1.65; max-width: 760px; }
+
+/* 修正：Hero 左右留白（此前被覆盖为 0 导致文字贴左边缘）+ 页面侧边距 */
+.hero { padding: 88px clamp(28px, 4.5vw, 56px) 56px; }
+.page { padding-left: clamp(20px, 4vw, 44px); padding-right: clamp(20px, 4vw, 44px); }
+@media (max-width: 900px) {
+  .hero { padding: 56px 22px 36px; }
+}
