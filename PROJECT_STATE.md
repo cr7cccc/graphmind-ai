@@ -2,7 +2,9 @@
 
 ## 当前阶段：阶段13 跨设备适配与性能优化（0.14.0）— 已完成并验证
 
-站点：`GraphMind AI 智绘`（Qoder Sites；0.13.3 已发布，0.14.0 本阶段发布）
+站点：`GraphMind AI 智绘`（Qoder Sites；0.14.0 已发布并验证 published:true，publishOperation `01a2118b-d765-74e3-af5e-1e8f253e2258` state succeeded / committed:true）
+访问策略：当前 `private`（账户/组织内可见），匿名直连 `https://graphmind-ai-tfl35528vdc.qoder.zone` 返回 401；
+如需评审团公网直接访问，需明确授权后切换为 `public`（该模式要求确认，本阶段未擅自更改）。
 版本：0.14.0
 检查点：git 提交 `phase-13`
 设计文档：[DESIGN.md](./DESIGN.md) · 练习：[PRACTICE.md](./PRACTICE.md) · 助手：[TUTOR.md](./TUTOR.md) · 性能：[PERFORMANCE.md](./PERFORMANCE.md)
@@ -307,4 +309,5 @@
 - 源码在本目录；`npm ci && npm run build` 重建 dist；`npm test` 123 项；`node scripts/verify14.mjs` 跨设备视口实测、`npm run preview` 后 `node scripts/perf14.mjs` 生产性能实测（均需相应服务器）。
 - 站点身份与发布数据在 `.GraphMind AI 智绘.qoder.site`（由 Sites 工具维护，勿手改）。
 - 历史检查点见 git log（phase-1-core → phase-01 → … → phase-11 → phase-12 → phase-13）。
-- 发布重试：Sites 连接器恢复后，对既有 projectId `01a20cf9-9bc0-744b-af26-33c5412965f7` 以新 actionId、webDirectory=dist、spa=true 执行 prepare → publish → 验证 published:true。
+- 发布重试：对既有 projectId `01a20cf9-9bc0-744b-af26-33c5412965f7` 以新 actionId、webDirectory=dist、spa=true 执行 prepare → publish → 验证 published:true（0.14.0 用 actionId `c9098f16-73eb-4681-9ee7-71a1841f25f4`）。
+- 线上直连返回 401 属预期（访问策略 private）；不要据此判定发布失败，以 get_publish_status 的 published:true 与 descriptor 中的 releaseId 为准。
