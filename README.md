@@ -82,6 +82,7 @@ node scripts/verify09.mjs  # 上传识别校正端到端实测（12 项）
 node scripts/verify10.mjs  # 教学助手与回退实测（10 项）
 node scripts/verify11.mjs  # 绘图练习与纠错实测（12 项，含物理鼠标）
 node scripts/verify12.mjs  # 视觉/可访问性/UX 实测（14 项）
+node scripts/verify13.mjs  # 首页 Hero 与工程图网格画布专项验收（16 项）
 ```
 
 ## 项目记录

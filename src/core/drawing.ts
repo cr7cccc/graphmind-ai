@@ -44,8 +44,8 @@ export function buildDrawing(mesh: SolidMesh): Drawing2D {
   const Y = max[1] - min[1];
   const Z = max[2] - min[2];
   const maxDim = Math.max(X, Y, Z, 1);
-  const gap = Math.min(40, Math.max(14, maxDim * 0.3));
-  const padL = 12, padT = 16, padR = 12, padB = 22;
+  const gap = Math.min(76, Math.max(46, maxDim * 0.42));
+  const padL = 34, padT = 30, padR = 30, padB = 40;
   const maps = mappers(mesh);
 
   const offsets: Record<ViewId, Point2> = {
@@ -205,8 +205,8 @@ export function buildDrawing(mesh: SolidMesh): Drawing2D {
     guides,
     dimensions,
     views,
-    width: padL + X + gap + Y + padR + 14,
-    height: padT + Z + gap + Y + padB + 12,
+    width: padL + X + gap + Y + padR + 18,
+    height: padT + Z + gap + Y + padB + 14,
     stats: {
       triangles: mesh.triangles.length / 3,
       edges: edgeCount,

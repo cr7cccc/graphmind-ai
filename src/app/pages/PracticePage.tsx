@@ -258,11 +258,11 @@ export function PracticePage() {
               aria-label="第三视图绘图画布"
             >
               <rect x={0} y={0} width={W} height={H} fill="#fff" />
-              {gridSnap && Array.from({ length: Math.floor(W / GRID) + 1 }, (_, i) => (
-                <line key={`v${i}`} x1={i * GRID} y1={0} x2={i * GRID} y2={H} stroke="#e3eaf3" strokeWidth={0.2} />
+              {Array.from({ length: Math.floor(W / GRID) + 1 }, (_, i) => (
+                <line key={`v${i}`} x1={i * GRID} y1={0} x2={i * GRID} y2={H} stroke="#eef2f8" strokeWidth={0.2} />
               ))}
-              {gridSnap && Array.from({ length: Math.floor(H / GRID) + 1 }, (_, i) => (
-                <line key={`h${i}`} x1={0} y1={i * GRID} x2={W} y2={i * GRID} stroke="#e3eaf3" strokeWidth={0.2} />
+              {Array.from({ length: Math.floor(H / GRID) + 1 }, (_, i) => (
+                <line key={`h${i}`} x1={0} y1={i * GRID} x2={W} y2={i * GRID} stroke="#eef2f8" strokeWidth={0.2} />
               ))}
               {(mode === 'compare' || showAnswer) && loaded.answer.strokes.filter((s) => s.type !== 'center').map((s, i) => (
                 <polyline key={`a${i}`} points={s.points.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#9db4d0" strokeWidth={0.5} strokeDasharray={s.type === 'hidden' ? '2 1.5' : undefined} />

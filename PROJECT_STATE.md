@@ -1,12 +1,12 @@
 # PROJECT_STATE — GraphMind AI
 
-## 当前阶段：阶段12（比赛级 UI/UX 视觉升级）— 已完成并验证
+## 当前阶段：阶段12 + 视觉精修（0.13.1）— 已完成并验证
 
 站点：`GraphMind AI 智绘`（Qoder Sites；0.12.0 已发布，0.13.0 待本阶段发布）
-版本：0.13.0
+版本：0.13.1
 检查点：git 提交 `phase-12`
 设计文档：[DESIGN.md](./DESIGN.md) · 练习：[PRACTICE.md](./PRACTICE.md) · 助手：[TUTOR.md](./TUTOR.md)
-实测脚本：verify04..verify12
+实测脚本：verify04..verify13
 
 ## 已完成（阶段12 增量）
 

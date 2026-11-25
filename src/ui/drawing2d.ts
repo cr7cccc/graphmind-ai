@@ -99,6 +99,20 @@ export class DrawingView {
     svg.style.cursor = 'grab';
 
     svg.appendChild(el('rect', { x: this.full.x, y: this.full.y, width: this.full.w, height: this.full.h, fill: '#ffffff' }));
+    // 统一工程网格：10mm 细网 + 50mm 粗网，覆盖整张图纸（含标题/尺寸/辅助线区域）
+    const gridMinor = 10, gridMajor = 50;
+    const mkPattern = (id: string, size: number, w: number, color: string) => {
+      const pat = el('pattern', { id, width: size, height: size, patternUnits: 'userSpaceOnUse' });
+      pat.appendChild(el('path', { d: `M ${size} 0 L 0 0 0 ${size}`, fill: 'none', stroke: color, 'stroke-width': w }));
+      return pat;
+    };
+    const gridDefs = el('defs');
+    gridDefs.appendChild(mkPattern(`${this.clipId}-minor`, gridMinor, 0.25, 'rgba(31,111,235,0.10)'));
+    gridDefs.appendChild(mkPattern(`${this.clipId}-major`, gridMajor, 0.45, 'rgba(31,111,235,0.16)'));
+    svg.appendChild(gridDefs);
+    svg.appendChild(el('rect', { x: this.full.x, y: this.full.y, width: this.full.w, height: this.full.h, fill: `url(#${this.clipId}-minor)` }));
+    svg.appendChild(el('rect', { x: this.full.x, y: this.full.y, width: this.full.w, height: this.full.h, fill: `url(#${this.clipId}-major)` }));
+    svg.appendChild(el('rect', { x: this.full.x + 0.5, y: this.full.y + 0.5, width: this.full.w - 1, height: this.full.h - 1, fill: 'none', stroke: 'rgba(11,31,58,0.10)', 'stroke-width': 1, class: 'sheet-border' }));
 
     if (opts.showGuides) {
       const g = el('g', { class: 'guides' });
@@ -144,10 +158,9 @@ export class DrawingView {
     if (opts.showLabels) {
       const lg = el('g', { class: 'labels' });
       for (const v of Object.values(drawing.views)) {
-        const below = v.id === 'top';
-        const ty = below ? v.y + v.h + 14 : v.y - 7;
-        const t = el('text', { x: v.x + v.w / 2, y: ty, class: 'view-label', 'text-anchor': 'middle' });
-        t.textContent = `${v.title} · ${v.subtitle.split(' · ')[0]}`;
+        // 视图名统一置于各自图框左上方外侧，避免与图线/尺寸重叠
+        const t = el('text', { x: v.x, y: v.y - 9, class: 'view-label', 'text-anchor': 'start' });
+        t.textContent = v.title;
         lg.appendChild(t);
       }
       svg.appendChild(lg);
@@ -454,7 +467,7 @@ export class DrawingView {
     const clone = this.svg.cloneNode(true) as SVGSVGElement;
     clone.querySelector('.pen')?.remove();
     clone.querySelector('.linked-stroke')?.remove();
-    clone.querySelector('defs')?.remove();
+    clone.querySelectorAll('defs clipPath').forEach((n) => n.remove());
     clone.setAttribute('xmlns', NS);
     clone.setAttribute('viewBox', `${this.full.x} ${this.full.y} ${this.full.w} ${this.full.h}`);
     const outW = 1200;
