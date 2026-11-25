@@ -43,6 +43,8 @@ const KEY = {
   selftest: 'gm-selftest',
   lastModel: 'gm-last-model',
   bank: 'gm-bank-progress',
+  drawHistory: 'gm-draw-history',
+  drawProgress: 'gm-draw-progress',
 } as const;
 
 export interface StorageBackend {
@@ -194,6 +196,25 @@ export class StorageService {
     const cur = all[id] ?? { seen: false, solved: false, at: 0 };
     all[id] = { seen: true, solved: true, at: Date.now() };
     this.writeJSON(KEY.bank, all);
+  }
+
+  // ---- 绘图练习历史与进度（阶段11，仅本机，不跨设备同步） ----
+  getDrawHistory(): { id: string; problemId: string; problemName: string; at: number; score: number; counts: Record<string, number>; segments: { a: { x: number; y: number }; b: { x: number; y: number }; type: string }[] }[] {
+    const r = this.readJSON<unknown[]>(KEY.drawHistory, []);
+    return Array.isArray(r) ? (r as never[]) : [];
+  }
+
+  addDrawRecord(rec: { problemId: string; problemName: string; score: number; counts: Record<string, number>; segments: { a: { x: number; y: number }; b: { x: number; y: number }; type: string }[] }): void {
+    const list = this.getDrawHistory();
+    list.unshift({ id: `d${Date.now()}`, at: Date.now(), ...rec });
+    this.writeJSON(KEY.drawHistory, list.slice(0, 50));
+    const prog = this.readJSON<Record<string, number>>(KEY.drawProgress, {});
+    prog[rec.problemId] = Math.max(prog[rec.problemId] ?? 0, rec.score);
+    this.writeJSON(KEY.drawProgress, prog);
+  }
+
+  getDrawProgress(): Record<string, number> {
+    return this.readJSON<Record<string, number>>(KEY.drawProgress, {});
   }
 
   // ---- 最近模型 ----

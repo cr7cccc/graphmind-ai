@@ -172,3 +172,7 @@ Cloud Agents 核查结论：文本块契约、无已验证视觉路径 → 本�
 ## 十五、阶段10 增补：教学助手（TutorEngine + TutorPanel）
 
 TutorContext 只读聚合 Drawing2D/DraftPlan/用户状态/求解判定；TutorEngine 八类规则讲解与错误前提纠正；TutorPanel 提供推荐/历史/取消/重试/清空与模式徽章；云端代理客户端就绪（/functions/v1/app?action=ai-tutor），失败/超额/权限/超时回退规则模式。用户决策仅离线，未开通 PAT。详见 TUTOR.md。
+
+## 十六、阶段11 增补：绘图练习与纠错（normalize2d + PracticeJudge + PracticePage）
+
+学生线段经 normalize2d 标准化后由 PracticeJudge 与允许答案集合（标准+多解候选）做确定性六类比对，评分依据公开；多解未穷尽提示判断边界。PracticePage 提供真实画布与四模式，反馈与三维联动，进度本机。详见 PRACTICE.md。
