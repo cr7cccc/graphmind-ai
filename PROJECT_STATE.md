@@ -1,37 +1,60 @@
 # PROJECT_STATE — GraphMind AI
 
-## 当前阶段：阶段09（图纸上传·识别·交互式校正）— 已完成并验证
+## 当前阶段：阶段10（上下文 AI 教学助手）— 已完成并验证
 
-站点：`GraphMind AI 智绘`（Qoder Sites；0.9.0 已发布，0.10.0 待本阶段发布）
-版本：0.10.0
-检查点：git 提交 `phase-09`
-识别文档：[RECOGNITION.md](./RECOGNITION.md) · 题库：[PROBLEMS.md](./PROBLEMS.md) · 动画：[DRAFTING.md](./DRAFTING.md)
-实测脚本：verify04..verify09；测试图 tests/fixtures（可复现生成）
+站点：`GraphMind AI 智绘`（Qoder Sites；0.10.0 已发布，0.11.0 待本阶段发布）
+版本：0.11.0
+检查点：git 提交 `phase-10`
+助手文档：[TUTOR.md](./TUTOR.md) · 识别：[RECOGNITION.md](./RECOGNITION.md) · 题库：[PROBLEMS.md](./PROBLEMS.md)
+实测脚本：verify04..verify10
 
-## 已完成（阶段09 增量）
+## 已完成（阶段10 增量）
+
+- Cloud Agents 核查：backend disabled、公开不可直连；用户授权决策=仅离线规则模式 → 不开通 PAT。
+- TutorEngine 八类上下文能力 + 错误前提纠正 + 分层提示 + 只读约束。
+- TutorPanel：推荐/历史/加载/取消/重试/清空/模式徽章/切换清空；云端代理与回退映射就绪（待授权启用）。
+- 测试 10 项 + 浏览器 10 项；全量 117/117。
+
+## 已验证（真实运行）
+
+- 回答引用当前题实测尺寸；错误前提纠正；题目切换上下文更新；网络失败/取消回退规则；AI 不可用时逐笔教学正常。
+
+## 已知限制（如实记录）
+
+1. 云端 AI 未开通（用户决策）；规则讲解为结构化模板+实算数据，非自由对话模型。
+2. 阶段09 遗留：CV 鲁棒性有限、尺寸文字/曲线不自动识别。
+
+## 下一阶段建议（阶段11 候选）
+
+- 用户授权后开通 Function 代理启用云端 AI（代理与回退已就绪）。
+- 识别候选自动去重/吸附；手绘描红评分；解析圆弧/剖视图。
+
+## 阶段09 存档摘要
+
+### 阶段09 已完成
 
 - Cloud Agents 核查：configured 但文本块契约、无已验证视觉路径；未授权不开通 → 本地确定性 CV + 人工回退（界面如实注明）。
 - imagecv：Otsu+Hough+共线合并；实/虚/点画分类；置信度与待确认标记；交点；曲线/尺寸文字不支持明示。
 - /recognize：上传校验/预览旋转缩放/区域拖划/叠加检查/增删移改/确认门禁/尺寸比例/求解连接；图片仅内存。
 - 真实测试图（扫描/手机/超范围/超体积/非图）与端到端断言。
 
-## 已验证（真实运行）
+### 阶段09 验证
 
 - 单元 107/107；verify09 12/12；扫描 36 候选含虚线/点画、手机 55 候选、超范围求解拒绝、格式/体积反馈、手动增删、确认门禁、求解连接、控制台无错误。
 
-## 已知限制（如实记录）
+### 阶段09 限制
 
 1. CV 经典方法鲁棒性有限；不确定项依赖人工确认；尺寸文字/曲线不自动识别。
 2. 识别候选含重复/伪线需人工清理；最终答案以几何引擎重投影验证为准。
 3. 阶段08 遗留：题库限轴对齐族；进度仅本机。
 
-## 下一阶段建议（阶段10 候选）
+### 阶段09 后续建议（已由阶段10 落实助手部分）
 
 - 识别候选自动去重/吸附与区域自动提议。
 - 手绘识别评分（描红比对）。
 - 解析圆弧 SVG、剖视图。
 
-## 阶段08 存档摘要
+### 阶段08 存档摘要
 
 ### 阶段08 已完成
 
@@ -198,5 +221,5 @@
 
 - 源码在本目录；`npm ci && npm run build` 重建 dist；`npm test` 66 项；`node scripts/verify04.mjs` 浏览器交互实测（需 dev server）。
 - 站点身份与发布数据在 `.GraphMind AI 智绘.qoder.site`（由 Sites 工具维护，勿手改）。
-- 历史检查点见 git log（phase-1-core → phase-01 → phase-02 → phase-03 → phase-04 → phase-05 → phase-06 → phase-07 → phase-08 → phase-09）。
+- 历史检查点见 git log（phase-1-core → phase-01 → phase-02 → phase-03 → phase-04 → phase-05 → phase-06 → phase-07 → phase-08 → phase-09 → phase-10）。
 - 发布重试：Sites 连接器恢复后，对既有 projectId `01a20cf9-9bc0-744b-af26-33c5412965f7` 以新 actionId、webDirectory=dist、spa=true 执行 prepare → publish → 验证 published:true。

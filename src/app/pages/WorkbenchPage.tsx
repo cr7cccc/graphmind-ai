@@ -19,6 +19,9 @@ import { ModelViewer } from '../components/ModelViewer';
 import { DrawingPanel } from '../components/DrawingPanel';
 import { StepsBar } from '../components/StepsBar';
 import { DraftPlayer } from '../components/DraftPlayer';
+import { TutorPanel } from '../components/TutorPanel';
+import { buildDraftPlan } from '../../core/draftplan';
+import type { TutorContext } from '../../engines/TutorEngine';
 import type { DraftStep } from '../../core/draftplan';
 import { useStore, useToast } from '../store';
 
@@ -105,6 +108,24 @@ export function WorkbenchPage() {
   useEffect(() => {
     drawViewRef.current?.setLinkedStroke(draftStep?.strokeId ?? null);
   }, [draftStep, bundle]);
+
+  const tutorCtx: TutorContext | null = useMemo(() => {
+    if (!bundle) return null;
+    return {
+      problemName: spec.name,
+      specId: spec.id,
+      params: state.params,
+      drawing: bundle.drawing,
+      targetView: draftTarget,
+      knownViews: (['front', 'top', 'left'] as ViewId[]).filter((v) => v !== draftTarget),
+      plan: buildDraftPlan(bundle.drawing, draftTarget),
+      currentStepIndex: draftStep ? draftStep.index - 1 : null,
+      selectedStrokeId: hoverStroke?.id ?? activeStroke?.id ?? null,
+      quizWrongLabels: [],
+      solver: solveResult ? { status: solveResult.status, message: solveResult.message, candidates: solveResult.candidates.map((c, i) => ({ id: `c${i}`, family: c.family })) } : null,
+      progress: { seen: false, solved: false },
+    };
+  }, [bundle, spec, state.params, draftTarget, draftStep, hoverStroke, activeStroke, solveResult]);
 
   const onSeekStep = useCallback((i: number) => {
     const idx = stepFirstIndex[i];
@@ -503,6 +524,9 @@ export function WorkbenchPage() {
           autoPlay={demoAuto}
         />
       </section>
+
+      {/* ---------- 阶段10：AI 教学助手 ---------- */}
+      <TutorPanel ctx={tutorCtx} />
     </div>
   );
 }

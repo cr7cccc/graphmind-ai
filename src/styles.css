@@ -1168,3 +1168,20 @@ button { font-family: inherit; }
 .rec-seg-head .warn { color: #d0453c; font-weight: 700; }
 .rec-seg-ops { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
 @media (max-width: 1000px) { .rec-body { grid-template-columns: 1fr; } }
+
+/* 阶段10：教学助手 */
+.tutor-panel { margin-top: 14px; }
+.mode-badge { font-size: 11px; font-weight: 700; padding: 2px 10px; border-radius: 999px; }
+.mode-badge.rules { background: color-mix(in srgb, #d9822b 18%, transparent); color: #d9822b; }
+.mode-badge.cloud { background: color-mix(in srgb, #2f9e63 18%, transparent); color: #2f9e63; }
+.tutor-body { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.tutor-err { color: #d0453c; }
+.tutor-rec { display: flex; flex-wrap: wrap; gap: 6px; }
+.tutor-history { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--site-border); border-radius: 10px; padding: 8px; }
+.tutor-msg { border-radius: 8px; padding: 6px 8px; font-size: 12.5px; }
+.tutor-msg.user { background: color-mix(in srgb, var(--site-accent) 10%, transparent); }
+.tutor-msg.assistant { background: color-mix(in srgb, var(--site-muted) 8%, transparent); }
+.tutor-role { font-size: 11px; font-weight: 700; color: var(--site-muted); display: block; margin-bottom: 2px; }
+.tutor-msg p { margin: 0; white-space: pre-wrap; line-height: 1.6; }
+.tutor-input { display: flex; gap: 8px; align-items: center; }
+.tutor-input input { flex: 1; }

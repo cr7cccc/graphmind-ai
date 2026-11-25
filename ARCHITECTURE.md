@@ -168,3 +168,7 @@
 ## 十四、阶段09 增补：上传识别校正（imagecv + RecognizePage）
 
 Cloud Agents 核查结论：文本块契约、无已验证视觉路径 → 本地确定性 CV（Otsu+Hough+游程线型分类+置信度）生成候选；/recognize 提供区域标记/叠加检查/手动校正/确认门禁/尺寸比例，确认后交 ThirdViewSolver。图片仅内存。详见 RECOGNITION.md。
+
+## 十五、阶段10 增补：教学助手（TutorEngine + TutorPanel）
+
+TutorContext 只读聚合 Drawing2D/DraftPlan/用户状态/求解判定；TutorEngine 八类规则讲解与错误前提纠正；TutorPanel 提供推荐/历史/取消/重试/清空与模式徽章；云端代理客户端就绪（/functions/v1/app?action=ai-tutor），失败/超额/权限/超时回退规则模式。用户决策仅离线，未开通 PAT。详见 TUTOR.md。
