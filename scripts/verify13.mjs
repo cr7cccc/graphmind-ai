@@ -124,6 +124,20 @@ const inset = await page.evaluate(() => {
 });
 check('Hero 文字不贴左边缘（内缩≥28px）', inset.heroPadL >= 28 && inset.gap >= 28, JSON.stringify(inset));
 
+// 求解面板呼吸感
+await page.goto('http://127.0.0.1:5173/solver', { waitUntil: 'networkidle0' });
+await sleep(500);
+const panel = await page.evaluate(() => {
+  const titles = [...document.querySelectorAll('.solver-controls .panel-title')];
+  const gap = titles.length > 1 ? titles[1].getBoundingClientRect().top - titles[0].getBoundingClientRect().bottom : 999;
+  const row = document.querySelector('.solver-controls .setting-row');
+  const btn = document.querySelector('.solver-controls .primary-btn');
+  const sel = document.querySelector('.solver-controls select');
+  return { gap, rowH: row.getBoundingClientRect().height, btnH: btn.getBoundingClientRect().height, selH: sel.getBoundingClientRect().height };
+});
+check('求解面板分组间距≥16px', panel.gap >= 16, `gap=${panel.gap.toFixed(0)}`);
+check('面板控件高度≥40', panel.rowH >= 40 && panel.btnH >= 44 && panel.selH >= 36, JSON.stringify(panel));
+
 check('控制台无错误', errors.length === 0, errors.slice(0, 2).join('|').slice(0, 160));
 
 await browser.close();

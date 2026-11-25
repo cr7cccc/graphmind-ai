@@ -1383,3 +1383,22 @@ body[data-gm-fullscreen="1"] .topbar, body[data-gm-fullscreen="1"] .footer { dis
 @media (max-width: 900px) {
   .hero { padding: 56px 22px 36px; }
 }
+
+/* ============================================================
+   视觉精修：求解/识别面板呼吸感（iOS 分组间距）
+   ============================================================ */
+.solver-controls, .rec-side { display: flex; flex-direction: column; gap: 18px; padding: 6px 20px 22px; }
+.solver-controls .panel-title, .rec-side .panel-title { margin: 10px 0 0; font-size: 13px; letter-spacing: 0.01em; }
+.solver-controls .setting-row, .rec-side .setting-row { padding: 13px 2px; font-size: 14px; gap: 14px; border-bottom: 1px solid var(--site-border); }
+.solver-controls .setting-row:last-of-type { border-bottom: 0; }
+.solver-controls select, .rec-side select { min-height: 38px; padding: 8px 12px; border-radius: 10px; font-size: 13px; max-width: 220px; }
+.solver-dims { gap: 14px; margin: 4px 0 0; }
+.solver-dims label { gap: 7px; font-size: 12.5px; }
+.solver-dims input { min-height: 40px; padding: 8px 12px; border-radius: 10px; font-size: 14px; }
+.check-row { padding: 9px 0; gap: 10px; font-size: 13.5px; line-height: 1.5; }
+.check-row input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--site-accent); flex: none; }
+.solver-known { gap: 12px; margin: 2px 0 0; }
+.solver-known .mini-view { height: 132px; border-radius: 10px; }
+.solver-known figcaption { padding-top: 7px; }
+.solver-controls .primary-btn, .rec-side .primary-btn { min-height: 46px; margin-top: 6px; border-radius: 12px; font-size: 15px; }
+.panel-hint { line-height: 1.65; margin: 2px 0 0; }
