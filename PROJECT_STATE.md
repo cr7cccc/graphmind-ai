@@ -2,7 +2,7 @@
 
 ## 当前状态：参赛候选版本第二轮严格复审完成（0.16.0）— 已修复并验证
 
-站点：`GraphMind AI 智绘`（Qoder Sites；0.16.0 本阶段发布；0.15.0 publishOperation `01a212e0-fb30-715e-ba31-b5fd432422ce` succeeded）
+站点：`GraphMind AI 智绘`（Qoder Sites；0.16.0 已发布验证 published:true，publishOperation `01a213af-d6c8-7dd6-b0b6-bd34f0768a19` succeeded/committed:true，actionId `8c5b623b-469b-4d7f-ab40-31e6e54944e3`；0.15.0 亦 succeeded）
 访问策略：当前 `private`（账户/组织内可见），匿名直连 `https://graphmind-ai-tfl35528vdc.qoder.zone` 返回 401；
 如需评审团公网直接访问，需明确授权后切换为 `public`（该模式要求确认，本阶段未擅自更改）。
 版本：0.16.0
