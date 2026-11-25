@@ -41,7 +41,9 @@ export function SolverPage() {
   const [reqHole, setReqHole] = useState(false);
   const [reqStep, setReqStep] = useState(false);
   const [maxCand, setMaxCand] = useState(2000);
-  const [maxMs, setMaxMs] = useState(1500);
+  // 求解已移到 Worker，主线程不阻塞，因此默认预算取“能跑完典型 3×4×4 格”的量级；
+  // 早期 1500ms 默认值会让双层缺口/双阶梯这类题直接被截断成超时（实测 1.9s 才能穷尽）。
+  const [maxMs, setMaxMs] = useState(6000);
   const [outcome, setOutcome] = useState<SolverOutcome | null>(null);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);

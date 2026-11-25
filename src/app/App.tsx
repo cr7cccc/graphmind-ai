@@ -51,6 +51,7 @@ const PREFETCH: Record<string, () => void> = {
 };
 import { ErrorBoundary } from './ErrorBoundary';
 import { storage } from '../engines/StorageService';
+import { APP_VERSION } from '../core/version';
 
 const NAV = [
   { to: '/', label: '首页', end: true },
@@ -91,7 +92,7 @@ function AboutDialog({ onClose }: { onClose: () => void }) {
           <li><strong>数学正确的投影</strong>：第一角投影（GB），BVH 射线可见性判定区分粗实线与虚线，长对正 / 高平齐 / 宽相等由坐标映射保证。</li>
           <li><strong>逐笔动画 + 3D 联动</strong>：每一笔图线可回溯到三维棱线，双向高亮。</li>
         </ul>
-        <p className="about-meta">版本 0.3.0 · React + Three.js + TypeScript · 无前端密钥 · 数据仅存于本机浏览器</p>
+        <p className="about-meta">版本 {APP_VERSION} · React + Three.js + TypeScript · 无前端密钥 · 数据仅存于本机浏览器</p>
         <div className="modal-actions">
           <button className="primary-btn" type="button" onClick={onClose}>关闭</button>
         </div>

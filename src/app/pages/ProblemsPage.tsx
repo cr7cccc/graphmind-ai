@@ -43,18 +43,31 @@ export function ProblemsPage() {
   const answer = (key: string, correct: boolean) => {
     if (chosen || !selected) return;
     setChosen(key);
+    const p = selected.problem;
+    // 计入本机学习记录（与“学习记录”页同一数据源，不再只写早期练习面板）
+    storage.recordAnswer({
+      specId: p.specId,
+      specName: `${p.id} ${p.name}`,
+      targetView: p.targetView,
+      correct,
+    });
     if (correct) {
-      storage.markBankSolved(selected.problem.id);
+      storage.markBankSolved(p.id);
       setProgress(storage.getBankProgress());
-      push(`回答正确：${selected.problem.name} 已掌握`);
+      push(`回答正确：${p.name} 已掌握`);
     } else {
+      const chosenOpt = selected.quiz.find((o) => o.key === key);
+      const rightOpt = selected.quiz.find((o) => o.correct);
+      // 记录错因标签（教学助手“错误分析/学习建议”据此给出针对性讲解）
+      storage.recordQuizMiss(p.id, p.name, chosenOpt?.label ?? `选项${key}`, rightOpt?.label ?? '标准答案');
       push('回答错误：对照典型错误说明检查可见性与三等关系');
     }
   };
 
   const loadToWorkbench = (p: BankProblem) => {
-    dispatch({ type: 'select-model', specId: p.specId, params: p.params });
-    navigate('/workbench');
+    // 连题面一起载入：工作台显示本题题面、参数与目标视图（同一题库数据源）
+    dispatch({ type: 'load-problem', problemId: p.id, specId: p.specId, params: p.params });
+    navigate(`/workbench?problem=${p.id}`);
   };
 
   const demo = (p: BankProblem) => {

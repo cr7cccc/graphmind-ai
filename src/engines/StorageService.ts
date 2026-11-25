@@ -45,6 +45,7 @@ const KEY = {
   bank: 'gm-bank-progress',
   drawHistory: 'gm-draw-history',
   drawProgress: 'gm-draw-progress',
+  quizMisses: 'gm-quiz-misses',
 } as const;
 
 export interface StorageBackend {
@@ -198,6 +199,18 @@ export class StorageService {
     this.writeJSON(KEY.bank, all);
   }
 
+  // ---- 自测错因记录（供教学助手“错误分析/学习建议”使用，仅本机） ----
+  recordQuizMiss(problemId: string, problemName: string, chosenLabel: string, correctLabel: string): void {
+    const list = this.getQuizMisses();
+    list.unshift({ problemId, problemName, chosenLabel, correctLabel, at: Date.now() });
+    this.writeJSON(KEY.quizMisses, list.slice(0, 40));
+  }
+
+  getQuizMisses(): { problemId: string; problemName: string; chosenLabel: string; correctLabel: string; at: number }[] {
+    const r = this.readJSON<unknown[]>(KEY.quizMisses, []);
+    return Array.isArray(r) ? (r as never[]) : [];
+  }
+
   // ---- 绘图练习历史与进度（阶段11，仅本机，不跨设备同步） ----
   getDrawHistory(): { id: string; problemId: string; problemName: string; at: number; score: number; counts: Record<string, number>; segments: { a: { x: number; y: number }; b: { x: number; y: number }; type: string }[] }[] {
     const r = this.readJSON<unknown[]>(KEY.drawHistory, []);
@@ -236,7 +249,10 @@ export class StorageService {
 
   // ---- 全量清除（学习记录页提供，需用户点击） ----
   clearAll(): void {
-    for (const k of [KEY.settings, KEY.score, KEY.history, KEY.selftest, KEY.lastModel]) {
+    for (const k of [
+      KEY.settings, KEY.score, KEY.history, KEY.selftest, KEY.lastModel,
+      KEY.bank, KEY.drawHistory, KEY.drawProgress, KEY.quizMisses,
+    ]) {
       try {
         this.backend.removeItem(k);
       } catch {

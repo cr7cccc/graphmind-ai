@@ -25,13 +25,28 @@ page.on('pageerror', (e) => errors.push(String(e)));
 await page.goto('http://127.0.0.1:5173/solver', { waitUntil: 'networkidle0', timeout: 60000 });
 await page.waitForSelector('.solver-controls', { timeout: 20000 });
 
+
+/** 等待求解结束：按钮不再显示“求解中”，且结果横幅已出现（Worker 异步，不再依赖固定 sleep） */
+const waitSolved = async (timeout = 25000) => {
+  await page.waitForFunction(
+    () => {
+      const btn = [...document.querySelectorAll('.solver-controls button')].find((b) => /求解/.test(b.textContent));
+      const busy = btn && /求解中/.test(btn.textContent);
+      const done = !!document.querySelector('.solve-banner') || !!document.querySelector('.empty-state');
+      return !busy && done;
+    },
+    { timeout, polling: 200 },
+  ).catch(() => {});
+  await sleep(150);
+};
+
 const clickSolve = () => page.evaluate(() => [...document.querySelectorAll('.solver-controls button')].find((b) => b.textContent.includes('求解')).click());
 const banner = () => page.evaluate(() => document.querySelector('.solve-banner')?.textContent ?? '');
 const cards = () => page.evaluate(() => [...document.querySelectorAll('.candidate-card')].map((c) => c.querySelector('header b').textContent));
 
 // 1 默认：主+俯 cell-notch → 唯一
 await clickSolve();
-await sleep(1200);
+await waitSolved();
 let b = await banner();
 check('主+俯→左 唯一验证候选', b.includes('唯一验证候选') && b.includes('矩形缺口体'), b.slice(0, 60));
 let cs = await cards();
@@ -55,7 +70,7 @@ await page.evaluate(() => {
 });
 await sleep(300);
 await clickSolve();
-await sleep(1200);
+await waitSolved();
 b = await banner();
 cs = await cards();
 check('主+左 圆柱 → 多解显式列出', b.includes('多解') && cs.length >= 2, cs.join(','));
@@ -68,7 +83,7 @@ await page.evaluate(() => {
 });
 await sleep(200);
 await clickSolve();
-await sleep(900);
+await waitSolved();
 b = await banner();
 cs = await cards();
 check('禁止曲面 → 唯一长方体', b.includes('唯一') && cs.length === 1 && cs[0].includes('长方体'), cs.join(','));
@@ -82,7 +97,7 @@ await page.evaluate(() => {
 });
 await sleep(200);
 await clickSolve();
-await sleep(700);
+await waitSolved();
 b = await banner();
 check('补充尺寸矛盾 → 矛盾横幅', b.includes('输入矛盾'), b.slice(0, 50));
 await page.evaluate(() => {
@@ -94,7 +109,7 @@ await page.evaluate(() => {
 
 // 5 载入候选 → 工作台
 await clickSolve();
-await sleep(900);
+await waitSolved();
 await page.evaluate(() => document.querySelector('.candidate-card button').click());
 await sleep(900);
 const url = page.url();

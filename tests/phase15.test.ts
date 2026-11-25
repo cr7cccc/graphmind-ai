@@ -1,0 +1,299 @@
+/**
+ * 阶段13 复审修复的回归测试（由独立复核脚本 scripts/audit15.ts 发现的两处真实缺陷）。
+ *
+ * 缺陷 A：arrange2d 共线重合合并时，3D 源端点取自“组内第一个覆盖该参数的原子”，
+ *         同一条 2D 线上存在不同深度棱边时，会把不同深度原子的端点拼成空间中不存在的
+ *         斜线 → 线型复核被误导、三维联动高亮指向错误棱边、2D/3D 不再同源。
+ * 缺陷 B：PracticeJudge 以“平行度 + 60% 重叠”判匹配，短线段在 ±1mm 端点抖动下平行度即
+ *         被破坏，正确作答被误判为“缺失 + 多余”；分数按学生线段计数，重复覆盖可超过
+ *         参考线数 → 出现 120/125 分。
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ALL_MODEL_LIBRARY, defaultParams } from '../src/core/library';
+import { buildBundle } from '../src/engines/GeometryEngine';
+import { VIEW_DIRS } from '../src/core/edges';
+import { isPointVisible } from '../src/core/solid';
+import { buildDraftPlan } from '../src/core/draftplan';
+import type { Stroke2D, Vec3, ViewId } from '../src/core/types';
+import { judgePractice } from '../src/engines/PracticeJudge';
+import { BANK, loadProblem } from '../src/engines/ProblemBank';
+import type { RawSeg } from '../src/core/normalize2d';
+import { runSelfTest } from '../src/core/selftest';
+import { APP_VERSION, SELFTEST_ITEM_COUNT } from '../src/core/version';
+import { readFileSync } from 'node:fs';
+import { buildCellModel, cellModelToMesh, cellModelToDrawing, cellCount, createSolid, fillBox, solidComponentCount } from '../src/cells';
+
+/* ---------------- 测试用随机单元体（与产品同一管线） ---------------- */
+function seeded(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+type Case = { name: string; mesh: ReturnType<typeof cellModelToMesh>; drawing: ReturnType<typeof buildBundle>['drawing'] };
+
+function randomCellCases(count: number, seed: number): Case[] {
+  const rnd = seeded(seed);
+  const list: Case[] = [];
+  let guard = 0;
+  while (list.length < count && guard++ < count * 200) {
+    const s = createSolid('rnd', '随机单元体', { nx: 3, ny: 3, nz: 3 }, 10);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) if (rnd() < 0.55) fillBox(s, [i, j, k], [i + 1, j + 1, k + 1]);
+    const c = cellCount(s);
+    if (c < 6 || c > 24) continue;
+    if (solidComponentCount(s) !== 1) continue;
+    const model = buildCellModel(s);
+    if (!model.report.ok) continue;
+    list.push({ name: `rnd${list.length}(${c}单元)`, mesh: cellModelToMesh(model), drawing: cellModelToDrawing(model) });
+  }
+  return list;
+}
+
+function libraryCases(): Case[] {
+  return ALL_MODEL_LIBRARY.map((spec) => {
+    const b = buildBundle(spec, defaultParams(spec));
+    return { name: b.specName, mesh: b.mesh, drawing: b.drawing };
+  });
+}
+
+/** 点到网格的最小距离（独立实现，用作“该点是否位于几何表面”护栏） */
+function distToMeshSurface(mesh: { positions: Float32Array; triangles: Uint32Array }, p: Vec3): number {
+  const pos = mesh.positions, tri = mesh.triangles;
+  let best = Infinity;
+  for (let i = 0; i < tri.length; i += 3) {
+    const a = tri[i] * 3, b = tri[i + 1] * 3, c = tri[i + 2] * 3;
+    for (const v of [a, b, c]) best = Math.min(best, Math.hypot(p[0] - pos[v], p[1] - pos[v + 1], p[2] - pos[v + 2]));
+    const e1 = [pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]];
+    const e2 = [pos[c] - pos[a], pos[c + 1] - pos[a + 1], pos[c + 2] - pos[a + 2]];
+    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const nn = Math.hypot(n[0], n[1], n[2]);
+    if (nn < 1e-18) continue;
+    best = Math.min(best, Math.abs(n[0] * (p[0] - pos[a]) + n[1] * (p[1] - pos[a + 1]) + n[2] * (p[2] - pos[a + 2])) / nn);
+  }
+  return best;
+}
+
+/* ---------------- 缺陷 A 回归 ---------------- */
+
+test('A1 笔画 2D 坐标与 3D 源点在第一角投影映射下一致（≤0.01mm）', () => {
+  let checked = 0, worst = 0;
+  const ex: string[] = [];
+  for (const spec of ALL_MODEL_LIBRARY) {
+    const b = buildBundle(spec, defaultParams(spec));
+    const { min, max } = b.mesh.bbox;
+    for (const st of b.drawing.strokes) {
+      if (st.type === 'center' || !st.source3D || st.source3D.length !== st.points.length) continue;
+      const off = b.drawing.views[st.view];
+      for (let i = 0; i < st.points.length; i++) {
+        const q = st.points[i], p3 = st.source3D[i];
+        const exp =
+          st.view === 'front' ? { x: p3[0] - min[0], y: max[2] - p3[2] }
+          : st.view === 'top' ? { x: p3[0] - min[0], y: max[1] - p3[1] }
+          : { x: max[1] - p3[1], y: max[2] - p3[2] };
+        const d = Math.hypot(q.x - off.x - exp.x, q.y - off.y - exp.y);
+        checked++;
+        if (d > worst) worst = d;
+        if (d > 0.01 && ex.length < 6) ex.push(`${b.specName} ${st.view}#${st.id} 偏差 ${d.toFixed(3)}mm`);
+      }
+    }
+  }
+  assert.ok(checked > 800, `覆盖点数=${checked}`);
+  assert.equal(ex.length, 0, `2D/3D 同源被破坏（最大偏差 ${worst.toFixed(3)}mm）：${ex.join(' | ')}`);
+  assert.ok(worst <= 0.01, `联动精度应 ≤0.01mm，实测 ${worst.toFixed(4)}mm`);
+});
+
+test('A2 线型与 3D 源点遮挡状态一致（18 库模型 + 12 随机单元体压力）', () => {
+  const cases = [...libraryCases(), ...randomCellCases(12, 20260001)];
+  assert.equal(cases.length, 30);
+  const bad: string[] = [];
+  let evaluated = 0, strokes = 0;
+  for (const c of cases) {
+    const tol = c.mesh.scale * 1.5e-3;
+    for (const st of c.drawing.strokes) {
+      if (st.type === 'center' || !st.source3D || st.source3D.length < 2) continue;
+      const dir = VIEW_DIRS[st.view as ViewId];
+      let ok = 0, n = 0;
+      for (const p of st.source3D) {
+        // 折线角点之外的弦中点若不在表面上，则不是真实棱边上的点，不参与判定
+        if (distToMeshSurface(c.mesh, p) > tol) continue;
+        n++;
+        if (isPointVisible(c.mesh, p, dir) === (st.type === 'visible')) ok++;
+      }
+      strokes++;
+      evaluated += n;
+      // 允许个别采样恰落在遮挡边界上；整体归属必须与线型一致
+      if (n >= 3 && ok / n < 0.5) bad.push(`${c.name} ${st.view}#${st.id}(${st.type}) ${ok}/${n}`);
+    }
+  }
+  assert.ok(evaluated > 1500, `有效采样点=${evaluated}，笔画=${strokes}`);
+  assert.equal(bad.length, 0, `${bad.length} 条笔画线型与源点遮挡状态矛盾（联动会指向错误棱边）：${bad.slice(0, 8).join(' | ')}`);
+});
+
+test('A3 逐笔动画末帧 = 标准投影（12 个随机单元体，目标视图三选一轮测）', () => {
+  const cases = randomCellCases(12, 31337);
+  assert.ok(cases.length >= 10, `随机单元体=${cases.length}`);
+  const targets: ViewId[] = ['left', 'top', 'front'];
+  let checked = 0;
+  for (let i = 0; i < cases.length; i++) {
+    const c = cases[i];
+    const target = targets[i % targets.length];
+    const plan = buildDraftPlan(c.drawing, target);
+    const truth = c.drawing.strokes.filter((s) => s.view === target);
+    assert.deepEqual(plan.finalStrokes, truth, `${c.name} 目标 ${target}：末帧基准必须就是标准投影笔画集合`);
+    // 覆盖性：每条标准笔画都必须在某个步骤中被真实绘制，且不重复绘制
+    const ids = plan.steps.filter((s) => s.objectType === 'stroke').map((s) => s.strokeId!);
+    const truthIds = truth.map((s) => s.id).sort((a, b) => a - b);
+    assert.deepEqual([...ids].sort((a, b) => a - b), truthIds, `${c.name} 目标 ${target}：步骤笔画覆盖必须与标准投影一一对应`);
+    for (const s of truth) {
+      checked++;
+      const seg = plan.steps.find((x) => x.objectType === 'stroke' && x.strokeId === s.id)!;
+      assert.ok(seg, `${c.name} 目标 ${target}：标准笔画 #${s.id}(${s.type}) 未被任何步骤绘制`);
+      assert.equal(
+        seg.segments.length,
+        s.closed ? s.points.length : s.points.length - 1,
+        `${c.name} 目标 ${target}：#${s.id} 逐段坐标数与折线不一致`,
+      );
+    }
+  }
+  assert.ok(checked > 30, `覆盖标准笔画=${checked}`);
+});
+
+/* ---------------- 缺陷 B 回归 ---------------- */
+
+function answerSegs(id: string): RawSeg[] {
+  const g = loadProblem(BANK.find((p) => p.id === id)!).answer;
+  return graphicSegs(g);
+}
+
+function graphicSegs(g: { strokes: Stroke2D[] }): RawSeg[] {
+  const out: RawSeg[] = [];
+  for (const s of g.strokes) {
+    if (s.type === 'center') continue;
+    const n = s.points.length;
+    const sc = s.closed ? n : n - 1;
+    for (let i = 0; i < sc; i++) out.push({ a: s.points[i], b: s.points[(i + 1) % n], type: s.type === 'hidden' ? 'hidden' : 'visible' });
+  }
+  return out;
+}
+
+test('B4 多解允许集合中的每个候选答案都不得被判为错误', () => {
+  let tested = 0;
+  for (const p of BANK) {
+    const loaded = loadProblem(p);
+    const cands = loaded.solver?.candidates ?? [];
+    const answers = [loaded.answer, ...cands.map((c) => c.missingView)];
+    if (answers.length < 2) continue;
+    for (let ai = 0; ai < answers.length; ai++) {
+      const r = judgePractice(graphicSegs(answers[ai]), answers, { targetView: p.targetView, exhaustive: true });
+      assert.equal(r.score, 100, `${p.id} 第 ${ai + 1}/${answers.length} 个允许答案被判 ${r.score} 分（缺${r.counts.missing} 多${r.counts.extra} 位${r.counts.position}）`);
+      assert.equal(r.counts.missing, 0, `${p.id} 允许答案被判缺失`);
+      tested++;
+    }
+  }
+  assert.ok(tested >= 2, `多解候选测试数=${tested}（期望 ≥2）`);
+});
+
+test('B1 真实手绘变形（±1mm 抖动 / 重复描线 / 抬笔分段 / 乱序）不得误判为缺线或多余', () => {
+  for (const p of BANK) {
+    const ref = loadProblem(p).answer;
+    const base = answerSegs(p.id);
+    const rnd = seeded(20261125 + p.id.charCodeAt(4) * 977);
+    const jitter = (amp: number): RawSeg[] =>
+      base.map((s) => ({
+        type: s.type,
+        a: { x: s.a.x + (rnd() - 0.5) * amp * 2, y: s.a.y + (rnd() - 0.5) * amp * 2 },
+        b: { x: s.b.x + (rnd() - 0.5) * amp * 2, y: s.b.y + (rnd() - 0.5) * amp * 2 },
+      }));
+    const dupSplitShuffle = (): RawSeg[] => {
+      const out: RawSeg[] = [];
+      for (const s of base) {
+        out.push(s);
+        if (rnd() < 0.35) out.push(s);
+        if (rnd() < 0.4) {
+          const m = { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 };
+          out.push({ ...s, b: m }, { ...s, a: m });
+        }
+      }
+      for (let i = out.length - 1; i > 0; i--) {
+        const j = Math.floor(rnd() * (i + 1));
+        [out[i], out[j]] = [out[j], out[i]];
+      }
+      return out;
+    };
+    const halve = (segs: RawSeg[]): RawSeg[] =>
+      segs.flatMap((s) => {
+        const m = { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 };
+        return [{ ...s, b: m }, { ...s, a: m }];
+      });
+    const variants: [string, RawSeg[]][] = [
+      ['±1mm 端点抖动', jitter(1.0)],
+      ['重复描线+抬笔分段+乱序', dupSplitShuffle()],
+      ['±0.6mm 抖动+抬笔分段', halve(jitter(0.6))],
+    ];
+    for (const [label, segs] of variants) {
+      const r = judgePractice(segs, [ref], { targetView: p.targetView, exhaustive: true });
+      assert.ok(r.score <= 100, `${p.id}「${label}」得分 ${r.score} 超过 100（评分未封顶）`);
+      const missList = r.items.filter((i) => i.kind === 'missing').map((i) => `(${i.a.x.toFixed(1)},${i.a.y.toFixed(1)})→(${i.b.x.toFixed(1)},${i.b.y.toFixed(1)})`).slice(0, 3).join(' ');
+      assert.equal(r.counts.missing, 0, `${p.id}「${label}」被判缺失 ${r.counts.missing} 条：${missList}`);
+      assert.equal(r.counts.extra, 0, `${p.id}「${label}」被判多余 ${r.counts.extra} 条`);
+      assert.equal(r.score, 100, `${p.id}「${label}」应满分，实得 ${r.score}`);
+    }
+  }
+});
+
+test('B2 错误作答必须被判出（漏线 / 非答案方向多余线 / 线型 / 8mm 位移 / 长度减半）', () => {
+  for (const p of BANK) {
+    const ref = loadProblem(p).answer;
+    const base = answerSegs(p.id);
+    if (base.length < 2) continue;
+    const miss = judgePractice(base.slice(1), [ref], { targetView: p.targetView, exhaustive: true });
+    assert.ok(miss.counts.missing >= 1 && miss.score < 100, `${p.id} 漏画一条未判出`);
+    const extra = judgePractice([...base, { a: { x: 1, y: 1 }, b: { x: ref.w - 1, y: ref.h - 1 }, type: 'visible' }], [ref], { targetView: p.targetView, exhaustive: true });
+    assert.ok(extra.counts.extra >= 1, `${p.id} 对角多余线未判为多余`);
+    const hi = base.findIndex((s) => s.type === 'hidden');
+    if (hi >= 0) {
+      const flip = base.map((s, i) => (i === hi ? { ...s, type: 'visible' as const } : s));
+      const lt = judgePractice(flip, [ref], { targetView: p.targetView, exhaustive: true });
+      assert.ok(lt.counts.linetype >= 1, `${p.id} 虚线误画实线未判出`);
+    }
+    const shift = base.map((s, i) => (i === 0 ? { ...s, a: { x: s.a.x + 8, y: s.a.y }, b: { x: s.b.x + 8, y: s.b.y } } : s));
+    const pos = judgePractice(shift, [ref], { targetView: p.targetView, exhaustive: true });
+    assert.ok(pos.counts.position + pos.counts.missing >= 1, `${p.id} 8mm 位移未判出`);
+    const half = base.map((s, i) => (i === 0 ? { ...s, b: { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 } } : s));
+    const cut = judgePractice(half, [ref], { targetView: p.targetView, exhaustive: true });
+    assert.ok(cut.counts.missing + cut.counts.position + cut.counts.extra >= 1 && cut.score < 100, `${p.id} 首笔长度减半未被判出`);
+  }
+});
+
+test('B3 评分依据公开且不再宣称已被淘汰的“平行度”判据', () => {
+  const p = BANK.find((x) => x.id === 'GM-03')!;
+  const ref = loadProblem(p).answer;
+  const r = judgePractice([{ a: { x: 0, y: 0 }, b: { x: 10, y: 0 }, type: 'visible' }], [ref], { targetView: p.targetView });
+  assert.match(r.basis, /评分依据/);
+  assert.match(r.basis, /覆盖比例/);
+  assert.match(r.basis, /容差/);
+  assert.doesNotMatch(r.basis, /平行度/);
+  assert.ok(r.referenceCount > 0);
+});
+
+/* ============ 界面宣称数字与实际能力一致（防止"表面完成度"失更） ============ */
+
+test('首页宣称的几何自检项数与 runSelfTest 实际返回条数一致', () => {
+  const spec = ALL_MODEL_LIBRARY.find((s) => s.id === 'cell-notch')!;
+  const b = buildBundle(spec, defaultParams(spec));
+  const rows = runSelfTest(b.mesh, b.drawing);
+  assert.equal(rows.length, SELFTEST_ITEM_COUNT, `runSelfTest 实际 ${rows.length} 项，界面常量声明 ${SELFTEST_ITEM_COUNT} 项`);
+  assert.ok(rows.every((r) => typeof r.name === 'string' && typeof r.pass === 'boolean'), '自检项必须含名称与结果');
+});
+
+test('版本号单一来源且与 CHANGELOG 顶部一致', () => {
+  const log = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+  const top = /## \[(\d+\.\d+\.\d+)\]/.exec(log)?.[1];
+  assert.ok(top, 'CHANGELOG 顶部应有版本标题');
+  assert.equal(APP_VERSION, top, `src/core/version.ts 的 APP_VERSION(${APP_VERSION}) 应等于 CHANGELOG 顶部 ${top}`);
+});

@@ -6,7 +6,8 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { storage, type AnswerRecord } from '../../engines/StorageService';
-import { MODEL_LIBRARY } from '../../core/library';
+import { ALL_MODEL_LIBRARY } from '../../core/library';
+import { BANK } from '../../engines/ProblemBank';
 import { useStore, useToast } from '../store';
 
 function fmtTime(at: number): string {
@@ -26,6 +27,9 @@ export function RecordsPage() {
       score: storage.getScore(),
       history: storage.getHistory(),
       selftest: storage.getSelfTest(),
+      drawHistory: storage.getDrawHistory(),
+      drawProgress: storage.getDrawProgress(),
+      bankProgress: storage.getBankProgress(),
     };
   }, [refresh]);
 
@@ -81,7 +85,7 @@ export function RecordsPage() {
                 <h3 className="panel-title">分模型正确率</h3>
                 <div className="model-rates">
                   {perModel.map(([specId, s]) => {
-                    const spec = MODEL_LIBRARY.find((m) => m.id === specId);
+                    const spec = ALL_MODEL_LIBRARY.find((m) => m.id === specId);
                     const r = Math.round((s.correct / s.total) * 100);
                     return (
                       <div className="model-rate-row" key={specId}>
@@ -121,6 +125,75 @@ export function RecordsPage() {
                   ))}
                 </tbody>
               </table>
+            )}
+          </div>
+        </section>
+
+        <section className="card records-card">
+          <div className="card-head"><h2>绘图练习（逐笔作画判题）</h2><span className="sub">本机判题记录</span></div>
+          <div className="records-body">
+            {data.drawHistory.length === 0 ? (
+              <p className="empty-state">
+                还没有作画记录。前往<Link className="text-link" to="/practice">绘图练习</Link>画一张第三视图，提交后此处显示判题明细。
+              </p>
+            ) : (
+              <>
+                <div className="hero-stats">
+                  <span><b>{Object.keys(data.drawProgress).length}</b> 题已练</span>
+                  <span><b>{Math.round(Object.values(data.drawProgress).reduce((a, b) => a + b, 0) / Math.max(1, Object.values(data.drawProgress).length))}</b> 平均最高分</span>
+                  <span><b>{data.drawHistory.length}</b> 次提交</span>
+                </div>
+                <table className="history-table">
+                  <thead>
+                    <tr><th>时间</th><th>题目</th><th>得分</th><th>错误构成</th><th>操作</th></tr>
+                  </thead>
+                  <tbody>
+                    {data.drawHistory.slice(0, 12).map((r) => (
+                      <tr key={r.id}>
+                        <td>{fmtTime(r.at)}</td>
+                        <td>{r.problemId} {r.problemName}</td>
+                        <td><span className={r.score >= 100 ? 'ok-text' : 'no-text'}>{r.score}</span></td>
+                        <td className="small">
+                          缺{r.counts.missing ?? 0} · 多{r.counts.extra ?? 0} · 位{r.counts.position ?? 0} · 线{r.counts.linetype ?? 0} · 投{r.counts.projection ?? 0}
+                        </td>
+                        <td>
+                          <Link className="chip-btn" to={`/practice?problem=${r.problemId}`}>重画此题</Link>
+                          <Link className="text-link" to={`/workbench?problem=${r.problemId}`}>看动画</Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </div>
+        </section>
+
+        <section className="card records-card">
+          <div className="card-head"><h2>题库进度</h2><span className="sub">看过 / 已掌握</span></div>
+          <div className="records-body">
+            {BANK.every((p) => !data.bankProgress[p.id]) ? (
+              <p className="empty-state">尚未打开过题库例题。前往<Link className="text-link" to="/problems">交互题库</Link>开始。</p>
+            ) : (
+              <>
+                <p className="panel-hint">
+                  已看 {BANK.filter((p) => data.bankProgress[p.id]?.seen).length}/{BANK.length} 题 ·
+                  已掌握 {BANK.filter((p) => data.bankProgress[p.id]?.solved).length}/{BANK.length} 题
+                </p>
+                <div className="model-rates">
+                  {BANK.map((p) => {
+                    const pr = data.bankProgress[p.id];
+                    const pct = pr?.solved ? 100 : pr?.seen ? 50 : 0;
+                    return (
+                      <div className="model-rate-row" key={p.id}>
+                        <span className="mr-name">{p.id} {p.name}</span>
+                        <span className="mr-bar"><i style={{ width: `${pct}%` }} /></span>
+                        <span className="mr-val">{pr?.solved ? '已掌握' : pr?.seen ? '看过' : '未开始'}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </div>
         </section>

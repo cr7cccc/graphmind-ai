@@ -6,6 +6,7 @@
  * 进度与错题仅存本机 localStorage，不跨设备同步。
  */
 import {lazy, Suspense,  useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { BANK, loadProblem } from '../../engines/ProblemBank';
 import { judgePractice, type JudgeResult } from '../../engines/PracticeJudge';
 import type { RawSeg } from '../../core/normalize2d';
@@ -35,7 +36,12 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 export function PracticePage() {
-  const [problemId, setProblemId] = useState('GM-03');
+  const [searchParams] = useSearchParams();
+  // 直达某题：/practice?problem=GM-07（首页案例卡、题库与学习记录均可跳转至此）
+  const initial = searchParams.get('problem');
+  const [problemId, setProblemId] = useState(
+    initial && BANK.some((x) => x.id === initial) ? initial : 'GM-03',
+  );
   const [mode, setMode] = useState<Mode>('draw');
   const [tool, setTool] = useState<Tool>('line');
   const [lineType, setLineType] = useState<'visible' | 'hidden' | 'center'>('visible');

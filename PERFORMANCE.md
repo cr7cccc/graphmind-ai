@@ -15,18 +15,18 @@
 | 分块 | 原始 | gzip | 说明 |
 | --- | --- | --- | --- |
 | index.html | 1.40 kB | 0.90 kB | — |
-| assets/index-*.js | 339.83 kB | 114.05 kB | 应用外壳 + 九大引擎 + 几何内核 |
+| assets/index-*.js | 339.91 kB | 114.11 kB | 应用外壳 + 九大引擎 + 几何内核 |
 | assets/vendor-three-*.js | 524.66 kB | 135.26 kB | three 0.170 + three-mesh-bvh（内核依赖 BufferGeometry/Ray/BVH） |
 | assets/vendor-react-*.js | 51.12 kB | 18.05 kB | react 19 + react-dom + router 7 |
-| assets/WorkbenchPage-*.js | 66.40 kB | 22.96 kB | 工作台路由分块 |
+| assets/WorkbenchPage-*.js | 70.70 kB | 24.95 kB | 工作台路由分块（0.15.0 含题库题面与助手错因接线） |
 | assets/ModelViewer-*.js | 52.46 kB | 15.05 kB | 三维查看器 UI 分块 |
 | assets/RecognizePage-*.js | 18.53 kB | 8.31 kB | 识别校正 |
 | assets/PracticePage-*.js | 16.47 kB | 6.67 kB | 绘图练习 |
 | assets/SolverPage-*.js | 7.72 kB | 3.20 kB | 求解工作台 |
-| assets/RecordsPage-*.js | 5.37 kB | 2.25 kB | 学习记录 |
+| assets/RecordsPage-*.js | 8.52 kB | 2.97 kB | 学习记录（0.15.0 并入作画判题与题库进度） |
 | assets/HelpPage-*.js | 4.27 kB | 2.21 kB | 帮助 |
 | assets/solver.worker-*.js | 207.76 kB | 65.81 kB | 求解 Worker（自带引擎副本，首次求解才请求） |
-| assets/index-*.css | 56.24 kB | 10.81 kB | — |
+| assets/index-*.css | 57.36 kB | 11.08 kB | 含 0.15.0 复审视觉修正层 |
 
 与阶段12（单文件 917.07 kB / gzip 267.77 kB）对比：总字节基本不变（三方库无法从首屏移除，因为几何内核 `core/solid.ts`、`meshBuilders.ts`、`cells/mesh.ts` 直接使用 three 的 `BufferGeometry/Ray`），但**分块化后应用代码与三方库分离**：回访时三方分块走 HTTP 缓存，实测二次进入工作台 JS 再传输仅 1 KB（首次 285 KB）。
 

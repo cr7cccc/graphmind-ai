@@ -99,8 +99,10 @@ test('多解边界：未穷尽时提示判断边界且不直接否定集合外�
 test('评分可解释：basis 公开各类计数与容差', () => {
   const ref = refOf('GM-03');
   const r = judgePractice([V(0, 0, 40, 0)], [ref], { targetView: 'left' });
-  assert.match(r.basis, /正确线段/);
+  assert.match(r.basis, /参考线 \d+ \/ 参考线总数 \d+ = \d+ 分/);
   assert.match(r.basis, /容差/);
   assert.match(r.basis, /缺失/);
+  assert.match(r.basis, /覆盖比例/);
   assert.ok(r.referenceCount > 0);
+  assert.ok(r.score <= 100, '评分不得高于 100');
 });

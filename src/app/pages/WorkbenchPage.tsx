@@ -9,6 +9,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ALL_MODEL_LIBRARY, GENERAL_NOTES } from '../../core/library';
 import { runSelfTest } from '../../core/selftest';
 import { findProblem } from '../../engines/ProblemLibrary';
+import { BANK } from '../../engines/ProblemBank';
 import { solveFromDrawing, type SolveResult } from '../../engines/ReconstructionEngine';
 import { stepIndexForStroke } from '../../engines/AITutor';
 import { storage } from '../../engines/StorageService';
@@ -26,6 +27,8 @@ import type { DraftStep } from '../../core/draftplan';
 import { useStore, useToast } from '../store';
 
 type LeftTab = 'problem' | 'notes' | 'source' | 'reconstruct';
+
+const VIEW_NAME: Record<string, string> = { front: '主视图', top: '俯视图', left: '左视图' };
 
 export function WorkbenchPage() {
   const { state, spec, bundle, building, buildError, lesson, dispatch, retry } = useStore();
@@ -52,6 +55,17 @@ export function WorkbenchPage() {
   const [fullscreen, setFullscreen] = useState(false);
   const [showOnboard, setShowOnboard] = useState(() => { try { return localStorage.getItem('gm-onboarded') !== '1'; } catch { return false; } });
   const [searchParams] = useSearchParams();
+
+  // 题目入口：/workbench?problem=GM-05（题库/练习/记录页跳转携带），载入题面、参数与目标视图
+  useEffect(() => {
+    const pid = searchParams.get('problem');
+    if (!pid) return;
+    const p = BANK.find((x) => x.id === pid);
+    if (!p) return;
+    if (state.problemId !== p.id) dispatch({ type: 'load-problem', problemId: p.id, specId: p.specId, params: p.params });
+    setDraftTarget(p.targetView);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   // 现场演示入口：/workbench?demo=1&spec=..&target=..
   useEffect(() => {
@@ -81,7 +95,28 @@ export function WorkbenchPage() {
     setPickInfo(null);
   }, [state.specId, bundle]);
 
-  const problem = state.problemId ? findProblem(state.problemId) : undefined;
+  // 题面：优先用阶段08 题库（GM-xx，与练习/自测同源），否则退回早期题号（p-*）
+  const bankProblem = state.problemId ? BANK.find((p) => p.id === state.problemId) : undefined;
+  const legacyProblem = state.problemId && !bankProblem ? findProblem(state.problemId) : undefined;
+  const brief = bankProblem
+    ? {
+        tag: bankProblem.knowledge[0] ?? bankProblem.tier,
+        difficulty: bankProblem.difficulty,
+        title: `${bankProblem.id} · ${bankProblem.name}`,
+        task: `已知${bankProblem.knownViews.map((v) => VIEW_NAME[v]).join('、')}，求画${VIEW_NAME[bankProblem.targetView]}（${bankProblem.dims}）。${bankProblem.solution}`,
+        problemId: bankProblem.id,
+        targetView: bankProblem.targetView as ViewId,
+      }
+    : legacyProblem
+      ? {
+          tag: legacyProblem.tags[0],
+          difficulty: legacyProblem.difficulty,
+          title: legacyProblem.title,
+          task: legacyProblem.task,
+          problemId: legacyProblem.id,
+          targetView: null,
+        }
+      : null;
 
   // 步骤 → 时间轴首笔映射
   const stepFirstIndex = useMemo<(number | null)[]>(() => {
@@ -130,11 +165,15 @@ export function WorkbenchPage() {
       plan: draftPlan,
       currentStepIndex: draftStep ? draftStep.index - 1 : null,
       selectedStrokeId: hoverStroke?.id ?? activeStroke?.id ?? null,
-      quizWrongLabels: [],
+      quizWrongLabels: storage
+        .getQuizMisses()
+        .filter((m) => m.problemId === state.problemId || m.problemId === spec.id)
+        .slice(0, 3)
+        .map((m) => m.chosenLabel),
       solver: solveResult ? { status: solveResult.status, message: solveResult.message, candidates: solveResult.candidates.map((c, i) => ({ id: `c${i}`, family: c.family })) } : null,
-      progress: { seen: false, solved: false },
+      progress: (state.problemId ? storage.getBankProgress()[state.problemId] : undefined) ?? { seen: false, solved: false },
     };
-  }, [bundle, spec, state.params, draftTarget, draftPlan, draftStep, hoverStroke, activeStroke, solveResult]);
+  }, [bundle, spec, state.params, state.problemId, draftTarget, draftPlan, draftStep, hoverStroke, activeStroke, solveResult]);
 
   const onSeekStep = useCallback((i: number) => {
     const idx = stepFirstIndex[i];
@@ -280,14 +319,19 @@ export function WorkbenchPage() {
 
           {tab === 'problem' && (
             <section className="tabpane active" role="tabpanel" aria-label="题目与操作">
-              {problem ? (
+              {brief ? (
                 <div className="problem-brief">
                   <div className="problem-brief-head">
-                    <span className="problem-tag">{problem.tags[0]}</span>
-                    <span className="difficulty">{'★'.repeat(problem.difficulty)}</span>
+                    <span className="problem-tag">{brief.tag}</span>
+                    <span className="difficulty">{'★'.repeat(brief.difficulty)}</span>
                   </div>
-                  <h2 className="panel-title">{problem.title}</h2>
-                  <p className="panel-hint">{problem.task}</p>
+                  <h2 className="panel-title">{brief.title}</h2>
+                  <p className="panel-hint">{brief.task}</p>
+                  {brief.problemId.startsWith('GM-') && (
+                    <p className="panel-hint">
+                      <Link className="text-link" to={`/practice?problem=${brief.problemId}`}>到绘图练习亲手画这道题 →</Link>
+                    </p>
+                  )}
                 </div>
               ) : (
                 <p className="panel-hint">未从题库载入例题。可在左侧模型库自由探索，或前往<Link to="/problems" className="text-link">题库</Link>选择例题。</p>
@@ -323,7 +367,7 @@ export function WorkbenchPage() {
                     <div className="param-row" key={p.key}>
                       <div className="param-head">
                         <label htmlFor={`param-${p.key}`}>{p.label}</label>
-                        <span className="param-val">{state.params[p.key]}{p.unit ?? ''}</span>
+                        <span className="param-val">{state.params[p.key]}</span><span className="param-unit">{p.unit ?? ''}</span>
                       </div>
                       <input
                         id={`param-${p.key}`}

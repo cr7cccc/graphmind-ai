@@ -4,3 +4,6 @@ dist/
 .DS_Store
 .vite/
 .tmp/
+
+vite-dev.log
+vite-preview.log

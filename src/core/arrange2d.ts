@@ -173,6 +173,7 @@ function mergeCollinear(atoms: Atom[], tol: number): Atom[] {
     let runStart = 0;
     let runType: ProjSeg['type'] | null = null;
     let runRef: Atom | null = null;
+    let runEndRef: Atom | null = null;
     const flush = (end: number): void => {
       if (runType && runRef && end - runStart > tol) {
         out.push({
@@ -181,12 +182,15 @@ function mergeCollinear(atoms: Atom[], tol: number): Atom[] {
           e: end,
           a: proj(runRef, runStart),
           b: proj(runRef, end),
-          sa: atom3DAt(group, runStart, tol),
-          sb: atom3DAt(group, end, tol),
+          // 3D 源点必须来自“本区间胜出者”自身（可见优先），否则会把同一条 2D 线上
+          // 不同深度棱边的源点插值成一条空间中并不存在的斜线（虚实复核与三维联动都会被误导）。
+          sa: srcOnAtom(runRef, runStart),
+          sb: srcOnAtom(runEndRef ?? runRef, end),
         });
       }
       runType = null;
       runRef = null;
+      runEndRef = null;
     };
     for (let k = 0; k + 1 < positions.length; k++) {
       const p = positions[k];
@@ -212,6 +216,9 @@ function mergeCollinear(atoms: Atom[], tol: number): Atom[] {
         runStart = p;
         runType = winner;
         runRef = ref;
+        runEndRef = ref;
+      } else {
+        runEndRef = ref;
       }
     }
     flush(positions[positions.length - 1] ?? 0);
@@ -228,16 +235,12 @@ function proj(at: Atom, s: number): Point2 {
   return { x: s * at.dx + c * nx, y: s * at.dy + c * ny };
 }
 
-/** 合并区间端点处的 3D 源点：取覆盖该参数的原子并按比例插值 */
-function atom3DAt(group: Atom[], s: number, tol: number): Vec3 {
-  for (const g of group) {
-    if (g.s <= s + tol && g.e >= s - tol && Math.abs(g.pb - g.pa) > 1e-12) {
-      const t = Math.min(1, Math.max(0, (s - g.pa) / (g.pb - g.pa)));
-      return lerp3(g.sa, g.sb, t);
-    }
-  }
-  const g = group[0];
-  return g.sa;
+/** 合并区间的 3D 源端点：在该区间胜出原子的自身参数范围内线性取值 */
+function srcOnAtom(at: Atom, s: number): Vec3 {
+  const span = at.pb - at.pa;
+  if (Math.abs(span) < 1e-12) return at.sa;
+  const t = Math.min(1, Math.max(0, (s - at.pa) / span));
+  return lerp3(at.sa, at.sb, t);
 }
 
 /** 步骤3：深度遮挡复核 + 二分边界细化 */

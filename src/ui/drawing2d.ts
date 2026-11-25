@@ -166,26 +166,38 @@ export class DrawingView {
     if (opts.showLabels) {
       const lg = el('g', { class: 'labels' });
       for (const v of Object.values(drawing.views)) {
-        // 视图名统一置于各自图框左上方外侧，避免与图线/尺寸重叠
-        const t = el('text', { x: v.x, y: v.y - 9, class: 'view-label', 'text-anchor': 'start' });
+        // 视图名置于图框左上方外侧；俯/左视图外侧正好有投影连线经过，右移避让
+        const dx = v.id === 'front' ? 0 : 4;
+        const t = el('text', { x: v.x + dx, y: v.y - 9, class: 'view-label', 'text-anchor': 'start' });
         t.textContent = v.title;
         lg.appendChild(t);
       }
       svg.appendChild(lg);
     }
 
-    // 尺寸标注（阶段05）：尺寸线 + 箭头 + 界线 + 真实数值
+    // 尺寸标注（阶段05；复审按 GB/T 4458.4 修正画法）：
+    //  界线从轮廓外留 0.7 空隙起画，并超出尺寸线约 2；箭头为细锐三角形（半角≈4°）；
+    //  垂直尺寸数字字头一律向左（rotate -90），不随左右位置翻转。
     if (opts.showDims && drawing.dimensions) {
       const dg = el('g', { class: 'dims' });
       const OFF = 9;
+      const GAP = 0.7, OVER = 2;
       const arrow = (at: Point2, dir: { x: number; y: number }): void => {
-        const L = 3.2, W = 1.1;
+        const L = 3.2, W = 0.45;
         const bx = at.x - dir.x * L, by = at.y - dir.y * L;
         const px = -dir.y, py = dir.x;
         dg.appendChild(el('path', {
           d: `M ${at.x} ${at.y} L ${bx + px * W} ${by + py * W} L ${bx - px * W} ${by - py * W} Z`,
           class: 'dim-arrow',
         }));
+      };
+      const extFrom = (from: Point2, to: Point2): string => {
+        const ddx = to.x - from.x, ddy = to.y - from.y;
+        const l = Math.hypot(ddx, ddy) || 1;
+        const ux = ddx / l, uy = ddy / l;
+        const s = { x: from.x + ux * GAP, y: from.y + uy * GAP };
+        const e = { x: to.x + ux * OVER, y: to.y + uy * OVER };
+        return `M ${s.x} ${s.y} L ${e.x} ${e.y}`;
       };
       for (const d of drawing.dimensions) {
         let a: Point2, b: Point2, ea: Point2, eb: Point2, tx: number, ty: number, rot = 0;
@@ -203,10 +215,10 @@ export class DrawingView {
           a = { x: d.p.x + OFF, y: d.p.y };
           b = { x: d.q.x + OFF, y: d.q.y };
           ea = d.p; eb = d.q;
-          tx = a.x + 1.5; ty = (a.y + b.y) / 2; rot = 90;
+          tx = a.x + 1.5; ty = (a.y + b.y) / 2; rot = -90;
         }
-        dg.appendChild(el('path', { d: `M ${ea.x} ${ea.y} L ${a.x} ${a.y}`, class: 'dim-ext' }));
-        dg.appendChild(el('path', { d: `M ${eb.x} ${eb.y} L ${b.x} ${b.y}`, class: 'dim-ext' }));
+        dg.appendChild(el('path', { d: extFrom(ea, a), class: 'dim-ext' }));
+        dg.appendChild(el('path', { d: extFrom(eb, b), class: 'dim-ext' }));
         dg.appendChild(el('path', { d: `M ${a.x} ${a.y} L ${b.x} ${b.y}`, class: 'dim-line' }));
         const ux = (b.x - a.x) / (dist(a, b) || 1);
         const uy = (b.y - a.y) / (dist(a, b) || 1);
@@ -515,15 +527,19 @@ export class DrawingView {
         p.setAttribute('stroke-width', '0.8');
         p.setAttribute('fill', 'none');
       }
-      p.setAttribute('fill', 'none');
+      // 仅非填充图元强制 fill=none（箭头为实心填充三角形，不能被覆盖）
+      if (!cls.includes('dim-arrow')) p.setAttribute('fill', 'none');
       p.setAttribute('stroke-linecap', 'round');
       p.setAttribute('stroke-linejoin', 'round');
     });
     clone.querySelectorAll('text').forEach((t) => {
+      const cls = t.getAttribute('class') ?? '';
       t.setAttribute('font-family', 'sans-serif');
-      t.setAttribute('font-size', '12');
-      t.setAttribute('font-weight', '600');
-      t.setAttribute('fill', '#3c4a60');
+      // 保留文字层级：视图标题 > 尺寸数字 > 说明文字
+      const size = cls.includes('view-label') ? 15 : cls.includes('dim-text') ? 12 : 11;
+      t.setAttribute('font-size', String(size));
+      t.setAttribute('font-weight', cls.includes('view-label') ? '700' : '600');
+      t.setAttribute('fill', cls.includes('view-label') ? '#16233a' : '#3c4a60');
     });
     return new XMLSerializer().serializeToString(clone);
   }

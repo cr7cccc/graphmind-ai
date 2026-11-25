@@ -189,3 +189,15 @@ TutorContext 只读聚合 Drawing2D/DraftPlan/用户状态/求解判定；TutorE
 - **加载层**：路由与 ModelViewer 代码分割、three/react vendor 分块、空闲预热工作台分块、导航指针按下预取、分块失败重试一次（`lazyRetry`）。
 - **表现层**：`<1024px` 的 `data-pane` 四面板切换（仅 CSS 隐藏非活动面板，组件树与状态不变）、`env(safe-area-inset)`、44px 触控目标、练习画布 viewBox 缩放（按钮 + 双指捏合）。
 详见 PERFORMANCE.md。
+
+## 二十、阶段13 复审增补：独立复核层与判题/排列修正
+
+- `scripts/audit15.ts`：与产品实现相互独立的复核层（自写暴力射线求交、采样覆盖比对、随机单元体生成与压力、求解 soundness/recall、判题变形测试），
+  用于回答“数学是否真的正确”，其结果不构成产品运行时依赖。
+- `core/arrange2d.mergeCollinear`：合并区间的 3D 源端点改为取自该区间**胜出原子**（可见优先）自身的参数化，
+  保证“画出的线型 ↔ 源棱边深度 ↔ 三维联动”三者一致。
+- `engines/PracticeJudge`：判题改为逐点覆盖模型 + 参考线计分的封顶评分 + 多解集合三级择优；导出接口与判定类别不变。
+- `core/draftplan`：讲解文本由几何量派生（深度差、积聚性判定、按目标视图条件化的 45° 文案）。
+- `app/solverRunner`：Worker 单例复用；`app/pages/*`：题库↔工作台↔练习↔记录以 `?problem=` 与 `load-problem` 串联，
+  自测错因写入 `gm-quiz-misses` 并驱动教学助手的错误分析/学习建议分支。
+详见 REVIEW-15.md。

@@ -1443,3 +1443,62 @@ body[data-gm-fullscreen="1"] .topbar, body[data-gm-fullscreen="1"] .footer { dis
     .viewer-card .viewer3d { height: 62vh; }
   }
 }
+
+/* ============================================================
+   阶段13 复审视觉修正（0.15.0）
+   1) 长中文判定文案在窄栏不得撑破网格（min-content 过大导致 390px 溢出）
+   2) 未定义变量补全：--site-text / --site-card 早期被引用但未声明，
+      浏览器回退为继承色，暗色主题下部分文字对比不足
+   3) 难度星号在白纸/浅底上的对比度提升到 4.5:1 以上（原 #e8a33d ≈ 2.4:1）
+   4) 深色主题中白色工程画布加“图框衬底”，减少眩光而不是改变纸张颜色
+   ============================================================ */
+:root { --site-text: var(--site-fg); --site-card: var(--site-surface); }
+[data-theme="dark"] { --site-text: var(--site-fg); --site-card: #101b2d; }
+
+.solve-banner,
+.drawing-error span,
+.rec-side,
+.solver-controls,
+.tutor-answer,
+.history-table td {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.solver-grid,
+.records-grid,
+.solver-cands,
+.drawing-grid { min-width: 0; }
+.solver-grid > *, .records-grid > *, .drawing-grid > * { min-width: 0; }
+
+/* 难度星号：颜色与字号同时提升可读性（三处共用） */
+.difficulty, .m-dots, .tier-badge.stars { color: #9a6512; font-size: 12px; }
+[data-theme="dark"] .difficulty, [data-theme="dark"] .m-dots { color: #f0b429; }
+
+/* 工程画布在深色页面上的衬底：纸色仍为纯白（验收断言不变） */
+[data-theme="dark"] .drawing2d,
+[data-theme="dark"] .mini-view svg,
+[data-theme="dark"] .draft-stage {
+  outline: 1px solid rgba(255, 255, 255, 0.14);
+  outline-offset: 0;
+  box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.03);
+}
+/* 深色主题下的白底小图不再硬边：统一改用卡片色描边 */
+[data-theme="dark"] .known-fig,
+[data-theme="dark"] .option-card,
+[data-theme="dark"] .quiz-opt { background: #f7f9fc; border-color: #26344a; }
+
+/* 三维引擎分块加载中的占位（阶段13 复审补：原类名无样式导致空白） */
+.viewer-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 220px;
+  color: var(--site-muted);
+  font-size: 13px;
+  background: color-mix(in srgb, var(--site-fg) 4%, transparent);
+  border-radius: 12px;
+}
+
+/* 数值与单位之间留窄空格（中文排版） */
+.param-unit { margin-left: 0.16em; color: var(--site-muted); font-size: 0.92em; }

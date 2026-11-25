@@ -4,9 +4,9 @@
  */
 import { Link } from 'react-router-dom';
 import { ALL_MODEL_LIBRARY } from '../../core/library';
-import { PROBLEMS } from '../../engines/ProblemLibrary';
 import { BANK } from '../../engines/ProblemBank';
 import { storage } from '../../engines/StorageService';
+import { SELFTEST_ITEM_COUNT } from '../../core/version';
 
 const PAIN_POINTS = [
   {
@@ -59,9 +59,9 @@ export function HomePage() {
           </div>
           <div className="hero-stats">
             <span><b>{ALL_MODEL_LIBRARY.length}</b> 教学模型</span>
-            <span><b>{PROBLEMS.length}</b> 例题</span>
-            <span><b>7</b> 项几何自检</span>
-            <span><b>123</b> 项单元测试</span>
+            <span><b>{BANK.length}</b> 例题</span>
+            <span><b>{SELFTEST_ITEM_COUNT}</b> 项几何自检</span>
+            <span><b>{score.total}</b> 次本机作答</span>
             {score.total > 0 && <span><b>{Math.round((score.correct / score.total) * 100)}%</b> 本机正确率</span>}
           </div>
         </div>
@@ -89,7 +89,7 @@ export function HomePage() {
               <span className={`tier-badge t${c.difficulty}`}>{c.tier}</span>
               <h4>{c.name}</h4>
               <p>{c.dims}</p>
-              <Link className="text-link" to="/practice">去画第三视图 →</Link>
+              <Link className="text-link" to={`/practice?problem=${c.id}`}>去画这道题的第三视图 →</Link>
             </article>
           ))}
         </div>

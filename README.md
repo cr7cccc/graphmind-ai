@@ -85,6 +85,8 @@ node scripts/verify11.mjs  # 绘图练习与纠错实测（12 项，含物理鼠
 node scripts/verify12.mjs  # 视觉/可访问性/UX 实测（14 项）
 node scripts/verify13.mjs  # 首页 Hero 与工程图网格画布专项验收（16 项）
 node scripts/verify14.mjs  # 跨设备视口矩阵实测（13 项：390/横屏/768/1440 + 触控/缩放）
+node scripts/verify15.mjs  # 学习闭环·讲解真实性·导出规范专项实测（20 项）
+npx tsx scripts/audit15.ts # 独立复核：自写射线求交 oracle + 随机压力 + 求解召回 + 判题变形
 npm run build && npm run preview &  # 生产包服务
 node scripts/perf14.mjs    # 生产构建性能实测（11 项：分块/传输/缓存/帧率/Worker/弱网重试）
 ```
@@ -113,6 +115,7 @@ node scripts/perf14.mjs    # 生产构建性能实测（11 项：分块/传输/�
 - [PRACTICE.md](./PRACTICE.md) — 绘图练习：画布工具/标准化/六类判题/公开评分/多解边界/四模式/本机进度
 - [DESIGN.md](./DESIGN.md) — 设计系统：令牌/iOS 组件/高对比画布/可访问性/微交互/UX
 - [PERFORMANCE.md](./PERFORMANCE.md) — 阶段13：分块与传输实测、缓存/帧率/Worker 数据、视口矩阵、真机未测清单与限制
+- [REVIEW-15.md](./REVIEW-15.md) — 参赛候选版本严格复审：缺陷-证据-严重度-价值-成本-风险表、已修/未修与理由、现场演示脚本
 - [PHASE01_PLAN.md](./PHASE01_PLAN.md) — 阶段01 需求分析、平台能力实测、技术路线、数据结构、验收标准、六天计划
 - [PROJECT_STATE.md](./PROJECT_STATE.md) — 阶段状态、已验证项、限制、下一阶段建议
 - [CHANGELOG.md](./CHANGELOG.md) — 版本变更

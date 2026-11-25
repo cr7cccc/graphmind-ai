@@ -1,14 +1,25 @@
 # PROJECT_STATE — GraphMind AI
 
-## 当前阶段：阶段13 跨设备适配与性能优化（0.14.0）— 已完成并验证
+## 当前状态：参赛候选版本严格复审完成（0.15.0）— 已修复并验证
 
-站点：`GraphMind AI 智绘`（Qoder Sites；0.14.0 已发布并验证 published:true，publishOperation `01a2118b-d765-74e3-af5e-1e8f253e2258` state succeeded / committed:true）
+站点：`GraphMind AI 智绘`（Qoder Sites；0.15.0 本阶段发布；0.14.0 publishOperation `01a2118b-d765-74e3-af5e-1e8f253e2258` succeeded）
 访问策略：当前 `private`（账户/组织内可见），匿名直连 `https://graphmind-ai-tfl35528vdc.qoder.zone` 返回 401；
 如需评审团公网直接访问，需明确授权后切换为 `public`（该模式要求确认，本阶段未擅自更改）。
-版本：0.14.0
-检查点：git 提交 `phase-13`
-设计文档：[DESIGN.md](./DESIGN.md) · 练习：[PRACTICE.md](./PRACTICE.md) · 助手：[TUTOR.md](./TUTOR.md) · 性能：[PERFORMANCE.md](./PERFORMANCE.md)
-实测脚本：verify04..verify14 + perf14（生产包性能）
+版本：0.15.0
+检查点：git 提交 `phase-13` → `review-15`
+复审报告：[REVIEW-15.md](./REVIEW-15.md) · 性能：[PERFORMANCE.md](./PERFORMANCE.md) · 设计：[DESIGN.md](./DESIGN.md) · 练习：[PRACTICE.md](./PRACTICE.md) · 求解：[SOLVER.md](./SOLVER.md)
+实测脚本：verify04..verify15 + perf14（生产包性能）+ audit15（独立复核）
+
+## 已完成（复审 0.15.0 增量）
+
+- 独立复核工具 `scripts/audit15.ts`：自写暴力射线求交 oracle（先过 7 个手算点位自检）、独立采样覆盖比对、随机单元复体压力、求解器 soundness/recall、判题器变形测试。
+- 修复 4 项 S1 缺陷：判题器手绘抖动误判（29 条→0）与 >100 分；多解答案集择优错误；`arrange2d` 共线合并把不同深度原子源点拼成空间斜线（随机压力一致率 86.54%→97.25%，联动错指→0）。
+- 修复讲解真实性：45° 宽度传递空话/自相矛盾文案/主视图也画 45°/虚线理由套话 → 改为按目标视图条件化 + 真实深度差 + 积聚性与实形性判定。
+- 修复导出与 GB 细节：`exportSVG` 箭头填充被覆盖丢失、文字层级抹平；界线 0.7 起笔空隙与超出尺寸线 2；箭头收紧到 ≈8° 全角；垂直尺寸数字字头统一向左；视图标签避让投影连线。
+- 修复学习闭环 5 处断链：题库→工作台题面与目标视图、练习页 `?problem=` 直达、教学助手错误分析/学习建议改为读取真实错因与题库进度、学习记录并入真实作画判题记录与题库进度、`clearAll` 与实际清除范围一致。
+- 修复视觉/一致性硬伤：未定义 CSS 变量、难度星对比度 <4.5、深色画布眩光、长中文判定文案撑破布局、首页统计与关于版本号硬编码失更（改由 `src/core/version.ts` + 真实集合长度派生）。
+- 求解 Worker 改为进程内单例复用；求解页默认预算 1500→6000ms（典型搜索实测 0.55–2.73s，原值会截成 timeout）。
+- 新增 `tests/phase15.test.ts` 9 项与 `scripts/verify15.mjs` 20 项锁死上述修复。
 
 ## 已完成（阶段13 增量）
 
@@ -28,14 +39,20 @@
 
 ## 已知限制（如实记录）
 
+0. **求解召回边界**：随机 3×3×3 多胞体主+俯→左 召回 0/6（状态诚实报 unsupported）；搜索空间为视觉壳 + 14 个受限参数族，见 REVIEW-15.md §3 N1。
+0b. **站点访问策略仍为 private**：匿名直连 401，若评委需自行打开链接必须切换 public（须授权，见 REVIEW-15.md §3 N7）。
 1. **真机 iPhone Safari / macOS Safari 未测**（本机 Windows，无 iOS 设备与 Safari 内核）；复核清单见 PERFORMANCE.md §7。
 2. 帧率与加载数值来自 headless + SwiftShader + 本地 preview，只作相对比较；未运行 Lighthouse 与慢网节流，不提供此类分数。
 3. three.js/three-mesh-bvh 仍在首屏共享分块（几何内核直接依赖 `BufferGeometry/Ray`/BVH）；Worker 分块自带引擎副本（66 KB gzip，仅首次求解下载）。
 4. 阶段10 遗留：云端 AI 待授权（用户决策仅离线）；进度仍仅本机 localStorage。
 
-## 下一阶段建议
+## 下一阶段建议（按增益/成本排序，详见 REVIEW-15.md §6）
 
-- 用真机 iPhone/Mac 执行 PERFORMANCE.md §7 清单并回填实测数据；公网 CDN 首访耗时另测。
+1. 授权把站点访问策略切换为 public 并做线上验收（否则评委可能打不开）。
+2. 补 2 道练点不同的题（含主视图目标 + 孔壁积聚性）并把 ×1.2 缩放类干扰项换成真实错因（分条漏画虚线、棱边错一个台阶高度）。
+3. 求解器召回扩展 1 个参数族（壳内凹槽位置/深度可参数化），以 `audit15` 第⑦组召回率为验收门槛。
+4. 长边采样按最小特征自适应（N2）与合并容差深度分层（N3）。
+5. 用真机 iPhone/Mac 执行 PERFORMANCE.md §7 清单并回填实测数据；公网 CDN 首访耗时另测。
 - 若需再降首屏：把纯逻辑引擎抽为共享 chunk（避免 Worker 副本），或将内核向量/射线层去 three 化。
 - 云端 AI 授权开通；跨设备同步（需账号）；解析圆弧/剖视图；识别候选自动去重吸附。
 

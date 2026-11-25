@@ -2,6 +2,8 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: './',
+  // 求解 Worker 显式打成经典脚本（iOS 15.4 以下不支持 module worker）；构建产物实测为 IIFE。
+  worker: { format: 'iife' },
   build: {
     outDir: 'dist',
     target: 'es2020',

@@ -158,6 +158,11 @@ export function buildDrawing(mesh: SolidMesh): Drawing2D {
     kind: 'miter',
     points: [{ x: lx, y: ty }, { x: lx + miterExt, y: ty + miterExt }],
   });
+  /**
+   * 宽度传递线（45° 转向作图）：只画前后外包络两条（d=0 与 d=Y）。
+   * 形体内部棱边的深度按同一 45° 办法逐条转移，但全部画出会让图面变成线网，
+   * 违反 GB“图面清晰”的要求；因此内部转移由讲解文字说明，不画在图上。
+   */
   for (const d of [0, Y]) {
     guides.push({
       kind: 'transfer',
