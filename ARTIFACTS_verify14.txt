@@ -1,0 +1,21 @@
+PASS  390px 无横向溢出  {"sw":390,"cw":390}
+PASS  390px 面板切换器可见
+PASS  390px 切到“二维”仅显示图纸面板  {"twoD":true,"threeD":false,"bottom":false}
+PASS  390px 触控目标达标(≥40h/≥32w)
+DATA  390px 竖向三维视口高度  388px
+PASS  横屏 844×390 无溢出  {"sw":844,"cw":844}
+DATA  横屏三维视口高度  242px
+PASS  练习画布可缩放（viewBox 改变）  0 0 40 40 → 0 0 32 32
+PASS  双指捏合缩放生效
+PASS  768px 题库无溢出  {"sw":768,"cw":768}
+DATA  768px 题库列数  2
+PASS  768px 工作台无溢出  {"sw":768,"cw":768}
+PASS  1440px 保留多面板工作台  {"panes":true,"cols":3,"three":true,"two":true,"bottom":true}
+PASS  几何缓存命中（重复参数不重算）  {"hits":1,"misses":2,"size":2}
+DATA  逐笔动画实测帧率  164 fps（70 帧采样）
+PASS  动画帧率 ≥30fps  164
+DATA  工作台导航计时（dev 未压缩，生产以构建产物为准）  {"domContentLoaded":67,"load":68,"fcp":88}
+DATA  切换后 GPU 资源计数  {"geometries":17,"textures":0}
+PASS  控制台无错误
+
+13/13 passed

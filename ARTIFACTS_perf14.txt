@@ -1,0 +1,29 @@
+DATA  首页冷加载  FCP 800ms / DOMContentLoaded 80ms / load 81ms / 请求 5 / JS 4 个 285 KB / 全部 296 KB
+PASS  首屏不加载三维/其他页面分块（按需加载生效）  (仅共享分块+空闲预热的工作台分块)
+DATA  空闲预热  WorkbenchPage-C-2_xU3Y.js 在首屏空闲后被预取（核心学习页弱网韧性）
+DATA  首页 JS 分块清单  index-C5KffKEt.js:112KB, vendor-react-CZbDX1Bd.js:18KB, vendor-three-B9jvmy8C.js:132KB, WorkbenchPage-C-2_xU3Y.js:23KB
+DATA  进入工作台后新增分块  ModelViewer-BMJ_CKmG.js(15KB)
+PASS  三维引擎分块仅在进入工作台时请求  ModelViewer-BMJ_CKmG.js(15KB)
+DATA  切题缓存计数  进入时 {"hits":0,"misses":1,"size":1} → 三题后 {"hits":0,"misses":3,"size":3} → 回到首题 {"hits":1,"misses":3,"size":3}
+PASS  重复参数不重算（回到已构建题命中缓存）  hits 0 → 1
+DATA  rAF 帧间隔采样（headless SwiftShader，未受真机帧率上限约束）  200 fps（60 帧）
+PASS  动画帧率 ≥30fps（模拟视口）  200
+DATA  工作台暖加载（同一浏览器二次进入）  FCP 164ms / load 24ms / JS 再传输 1 KB（5 个分块，0 个命中缓存） / 墙钟 680ms
+PASS  回访再传输远低于首次  再传输 1 KB vs 首次 285 KB
+DATA  求解执行线程  后台线程求解，页面可继续操作；已评估 72 个候选，可随时取消）
+DATA  求解期间主线程帧间隔  最大 5ms（20 帧），longtask  ms
+DATA  求解取消  {"cancelled":true,"msg":"求解已取消（已评估 72 个候选）。可缩小网格步长范围或放宽特征约束后重试。"}
+PASS  求解在后台线程执行（Worker）  后台线程求解，页面可继续操作；已评估 72 个候选，可随时取消）
+PASS  求解期间主线程不阻塞（最大帧间隔 <120ms）  max 5ms
+PASS  长任务可取消并给出反馈  求解已取消（已评估 72 个候选）。可缩小网格步长范围或放宽特征约束后重试。
+PASS  生产构建控制台无错误
+DATA  导航预取  按下前 SolverPage 分块请求 0 次 → 指针按下后 1 次（仍在 /）
+PASS  导航指针按下即预取分块（未提前导航）  0 → 1
+DATA  工作台分块首请求被中断后  中断 1 次 → {"path":"/workbench","rendered":true,"text":"跳到主要内容\nGraphMind AI\n智绘 · 智能工程图学教学平台\n首页\n工"}
+PASS  分块加载失败自动重试并成功渲染（弱网韧性）  跳到主要内容
+GraphMind AI
+智绘 · 智能工程图学教学平台
+首页
+工
+
+11/11 passed
