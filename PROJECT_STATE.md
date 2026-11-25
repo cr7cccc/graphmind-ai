@@ -340,5 +340,6 @@
 - 站点身份与发布数据在 `.GraphMind AI 智绘.qoder.site`（由 Sites 工具维护，勿手改）。
 - 历史检查点见 git log（phase-1-core → phase-01 → … → phase-11 → phase-12 → phase-13）。
 - 0.15.0 线上验收状态：因访问策略 private，匿名 curl 站点根路径返回 401，**尚未做线上功能验收**（须先授权 public 或在登录态内验收）。
+- 0.16.0 线上功能验收同样因 private 策略未执行（匿名 401）；需授权 public 或在登录态内验收。
 - 发布重试：对既有 projectId `01a20cf9-9bc0-744b-af26-33c5412965f7` 以新 actionId、webDirectory=dist、spa=true 执行 prepare → publish → 验证 published:true（0.14.0 用 actionId `c9098f16-73eb-4681-9ee7-71a1841f25f4`）。
 - 线上直连返回 401 属预期（访问策略 private）；不要据此判定发布失败，以 get_publish_status 的 published:true 与 descriptor 中的 releaseId 为准。
