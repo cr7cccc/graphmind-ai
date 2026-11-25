@@ -1,16 +1,28 @@
 # PROJECT_STATE — GraphMind AI
 
-## 当前状态：参赛候选版本严格复审完成（0.15.0）— 已修复并验证
+## 当前状态：参赛候选版本第二轮严格复审完成（0.16.0）— 已修复并验证
 
-站点：`GraphMind AI 智绘`（Qoder Sites；0.15.0 已发布验证 published:true，publishOperation `01a212e0-fb30-715e-ba31-b5fd432422ce` succeeded/committed:true，actionId `ccaa7c95-c61e-4644-9470-bc4388bb14b8`）
+站点：`GraphMind AI 智绘`（Qoder Sites；0.16.0 本阶段发布；0.15.0 publishOperation `01a212e0-fb30-715e-ba31-b5fd432422ce` succeeded）
 访问策略：当前 `private`（账户/组织内可见），匿名直连 `https://graphmind-ai-tfl35528vdc.qoder.zone` 返回 401；
 如需评审团公网直接访问，需明确授权后切换为 `public`（该模式要求确认，本阶段未擅自更改）。
-版本：0.15.0
-检查点：git 提交 `phase-13` → `review-15`
+版本：0.16.0
+检查点：git 提交 `phase-13` → `review-15` → `review-15b`
 复审报告：[REVIEW-15.md](./REVIEW-15.md) · 性能：[PERFORMANCE.md](./PERFORMANCE.md) · 设计：[DESIGN.md](./DESIGN.md) · 练习：[PRACTICE.md](./PRACTICE.md) · 求解：[SOLVER.md](./SOLVER.md)
 实测脚本：verify04..verify15 + perf14（生产包性能）+ audit15（独立复核）
 
-## 已完成（复审 0.15.0 增量）
+## 已完成（复审 0.16.0 增量 · 第二轮）
+
+- **单元复体中心线**（S1）：`src/cells/centerlines.ts` 由占用集合识别“被材料包围的贯通方孔空列”，生成轴线特征并入同一中心线管线。
+  此前 9 个单元模型与 12 道例题的标准答案中心线全为 0，逐笔动画从不出现“画中心线基准”步骤，与宣称的教学顺序不符。
+  现 `cell-holeplate`（GM-06）主/左视图各 1 条对称轴线（局部 x=L/2、W/2）、俯视图十字中心线 (L/2,W/2)；无封闭贯通孔的单元体仍为 0。
+- **干扰项真实化**（S1）：错因库 7→12 种变体（新增“只漏画其中一条虚线”“内部棱边位置错一档”），并按题号确定性轮换取 3 项。
+  全库错因类别 6→8，逐题组合各异；不变量（恰一正确、互异、≥6 类）由 `tests/phase15` 锁定。
+- **45° 讲解与动画节奏的权衡**：逐条画内部深度转移线会把首个笔画推到第 14 步、纯铺垫 16.0s 并破坏 verify08 联动断言，
+  故回退为只画外包络两条 + 讲解如实说明；权衡记录在 REVIEW-15.md §8 R3。
+- **自我更正**：撤回“e1/e2 与答案同签名被去重”的错误归因（源码复算：`geoSignature` 含线型，未发生去重）。
+- 单元 132→135 项，全量回归重跑通过。
+
+## 已完成（复审 0.15.0 增量 · 第一轮）
 
 - 独立复核工具 `scripts/audit15.ts`：自写暴力射线求交 oracle（先过 7 个手算点位自检）、独立采样覆盖比对、随机单元复体压力、求解器 soundness/recall、判题器变形测试。
 - 修复 4 项 S1 缺陷：判题器手绘抖动误判（29 条→0）与 >100 分；多解答案集择优错误；`arrange2d` 共线合并把不同深度原子源点拼成空间斜线（随机压力一致率 86.54%→97.25%，联动错指→0）。
@@ -46,9 +58,10 @@
 3. three.js/three-mesh-bvh 仍在首屏共享分块（几何内核直接依赖 `BufferGeometry/Ray`/BVH）；Worker 分块自带引擎副本（66 KB gzip，仅首次求解下载）。
 4. 阶段10 遗留：云端 AI 待授权（用户决策仅离线）；进度仍仅本机 localStorage。
 
-## 下一阶段建议（按增益/成本排序，详见 REVIEW-15.md §6）
+## 下一阶段建议（按增益/成本排序，详见 REVIEW-15.md §6 与 §11）
 
 1. 授权把站点访问策略切换为 public 并做线上验收（否则评委可能打不开）。
+2. 补“按第三视图反求主视图”的题：现 11 题左视、1 题俯视、0 题主视，课堂最常见的“补画主视图”训练缺位。
 2. 补 2 道练点不同的题（含主视图目标 + 孔壁积聚性）并把 ×1.2 缩放类干扰项换成真实错因（分条漏画虚线、棱边错一个台阶高度）。
 3. 求解器召回扩展 1 个参数族（壳内凹槽位置/深度可参数化），以 `audit15` 第⑦组召回率为验收门槛。
 4. 长边采样按最小特征自适应（N2）与合并容差深度分层（N3）。
@@ -323,7 +336,7 @@
 
 ## 恢复指引
 
-- 源码在本目录；`npm ci && npm run build` 重建 dist；`npm test` 123 项；`node scripts/verify14.mjs` 跨设备视口实测、`npm run preview` 后 `node scripts/perf14.mjs` 生产性能实测（均需相应服务器）。
+- 源码在本目录；`npm ci && npm run build` 重建 dist；`npm test` 135 项；`node scripts/verify14.mjs` 跨设备视口实测、`npm run preview` 后 `node scripts/perf14.mjs` 生产性能实测（均需相应服务器）。
 - 站点身份与发布数据在 `.GraphMind AI 智绘.qoder.site`（由 Sites 工具维护，勿手改）。
 - 历史检查点见 git log（phase-1-core → phase-01 → … → phase-11 → phase-12 → phase-13）。
 - 0.15.0 线上验收状态：因访问策略 private，匿名 curl 站点根路径返回 401，**尚未做线上功能验收**（须先授权 public 或在登录态内验收）。

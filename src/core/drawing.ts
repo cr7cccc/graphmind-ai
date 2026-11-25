@@ -103,8 +103,8 @@ export function buildDrawing(mesh: SolidMesh): Drawing2D {
     for (const pl of arranged.hidden) addStroke(view, 'hidden', pl.points, pl.closed, pl.source);
   }
 
-  // 中心线：来自图元元数据（与轮廓共享同一几何源）
-  const features = centerFeatures(mesh.operations);
+  // 中心线：解析图元轴线元数据 + 单元复体占用集合派生的封闭贯通孔轴线（同一几何源）
+  const features = [...centerFeatures(mesh.operations), ...(mesh.centerSeeds ?? [])];
   const centerSeen = new Set<string>();
   for (const view of VIEW_ORDER) {
     const map = maps[view];
@@ -160,8 +160,9 @@ export function buildDrawing(mesh: SolidMesh): Drawing2D {
   });
   /**
    * 宽度传递线（45° 转向作图）：只画前后外包络两条（d=0 与 d=Y）。
-   * 形体内部棱边的深度按同一 45° 办法逐条转移，但全部画出会让图面变成线网，
-   * 违反 GB“图面清晰”的要求；因此内部转移由讲解文字说明，不画在图上。
+   * 形体内部棱边的深度按同一 45° 办法转移，但逐条画出会让图面变成线网，
+   * 违反 GB 图面清晰要求，也不利于动画节奏（实测会把首个笔画推后十几秒）；
+   * 因此内部转移在讲解文字中如实说明“方法相同、本图未逐条画出”。
    */
   for (const d of [0, Y]) {
     guides.push({

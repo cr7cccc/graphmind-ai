@@ -6,6 +6,7 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Ray, Vector3 } from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import type { Operation, Vec3 } from './types';
+import type { CenterFeature } from './centerlines';
 import { primitiveGeometry } from './primitives';
 
 export interface SolidMesh {
@@ -17,6 +18,8 @@ export interface SolidMesh {
   bbox: { min: Vec3; max: Vec3 };
   scale: number;
   operations: Operation[];
+  /** 单元复体等“非解析图元序列”的几何，由占用集合派生的中心线特征（与轮廓同源） */
+  centerSeeds?: CenterFeature[];
 }
 
 const WELD_PRECISION = 1e4;

@@ -13,6 +13,7 @@ import earcut from 'earcut';
 import type { SolidMesh } from '../core/solid';
 import { buildDrawing } from '../core/drawing';
 import type { Drawing2D, Vec3 } from '../core/types';
+import { enclosedThroughAxes } from './centerlines';
 import type { CellModelResult, CellFace } from './types';
 import { planeBasis } from './boundary';
 
@@ -132,6 +133,8 @@ export function cellModelToMesh(model: CellModelResult): SolidMesh {
     scale,
     // 单元复体不是解析图元序列，故 operations 为空；几何真值是 CellSolid 本身
     operations: [],
+    // 中心线由同一占用集合派生（贯通且被材料包围的方孔），不引入第二套数据
+    centerSeeds: enclosedThroughAxes(solid),
   };
 }
 

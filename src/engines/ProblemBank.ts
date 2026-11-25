@@ -193,15 +193,59 @@ export function loadProblem(p: BankProblem): LoadedProblem {
   const plan = buildDraftPlan(drawing, p.targetView);
 
   const answerSig = geoSignature(answer);
-  const pool: TypicalError[] = [
+  /**
+   * 典型错因库（全部由标准答案经真实错误变换派生，无手工绘图）：
+   * 前 8 类为常见“整体性”错误，后 4 类为“单条线”级错误——学生真实卷面多数是后者。
+   */
+  const dropOneHidden = (skip: number): TypicalError | null => {
+    const hid = answer.strokes.filter((s) => s.type === 'hidden');
+    if (hid.length === 0) return null;
+    const victim = hid[skip % hid.length];
+    return {
+      id: `e8${skip}`,
+      label: '漏画一条隐藏线',
+      description: `只漏掉其中一条被遮挡棱边（${victim.label}），其余虚线仍在——最常见的“看漏一侧”错误。`,
+      graphic: { ...answer, strokes: answer.strokes.filter((s) => s.id !== victim.id) },
+    };
+  };
+  const shiftOneInternal = (skip: number): TypicalError | null => {
+    const inner = answer.strokes.filter((s) => s.type === 'visible' && !s.closed);
+    if (inner.length === 0) return null;
+    const victim = inner[skip % inner.length];
+    const step = Math.max(5, Math.round(answer.w / 6));
+    return {
+      id: `e9${skip}`,
+      label: '内部棱边位置错一档',
+      description: '把一条内部棱边沿宽度/长度方向平移到相邻特征位置：轮廓仍正确，但棱边所属台阶/槽位置错了。',
+      graphic: {
+        ...answer,
+        strokes: answer.strokes.map((s) =>
+          s.id === victim.id
+            ? { ...s, points: s.points.map((q) => ({ x: q.x + step, y: q.y })) }
+            : s,
+        ),
+      },
+    };
+  };
+  const poolAll: (TypicalError | null)[] = [
     { id: 'e1', label: '漏画隐藏线', description: '把被遮挡的棱边整体省略，违反“不可见轮廓画虚线”。', graphic: stripHidden(answer) },
+    ...[0, 1, 2].map(dropOneHidden),
     { id: 'e2', label: '虚线误作实线', description: '把被遮挡棱边画成粗实线，可见性判断错误。', graphic: hiddenAsVisible(answer) },
     { id: 'e3', label: '宽相等/高平齐错误', description: '目标视图一个方向尺寸未按三等关系传递（放大1.2倍）。', graphic: scaleAxis(answer, p.targetView === 'front' ? 'y' : 'x', 1.2) },
     { id: 'e4', label: '另一方向尺寸错误', description: '目标视图另一方向尺寸放大1.2倍，违反三等关系。', graphic: scaleAxis(answer, p.targetView === 'front' ? 'x' : 'y', 1.2) },
     { id: 'e5', label: '左右镜像', description: '把缺口/台阶方向画反（镜像），与已知视图矛盾。', graphic: mirrorX(answer) },
     { id: 'e6', label: '遗漏轮廓线', description: '少画一条可见轮廓线，轮廓不封闭/不完整。', graphic: { ...answer, strokes: answer.strokes.slice(1) } },
     { id: 'e7', label: '多画线', description: '凭空添加一条不存在的对角线，与几何投影矛盾。', graphic: { ...answer, strokes: [...answer.strokes, { id: 999, view: p.targetView, type: 'visible' as const, closed: false, label: '多余线', points: [{ x: 0, y: 0 }, { x: answer.w, y: answer.h }] }] } },
+    ...[0, 1].map(shiftOneInternal),
   ];
+  // 每题按题号确定性轮换起点：使 12 道题的干扰项组合覆盖不同错因，
+  // 而不是每题都只考同三类（同时保证“恰一正确 + 干扰项互异”不变）。
+  const poolSeed = p.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+  const pool: TypicalError[] = [];
+  for (let i = 0; i < poolAll.length; i++) {
+    const e = poolAll[(i + poolSeed) % poolAll.length];
+    if (e) pool.push(e);
+  }
   const seen = new Set<string>([answerSig]);
   const errors: TypicalError[] = [];
   for (const e of pool) {

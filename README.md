@@ -71,7 +71,7 @@ React 单页应用（BrowserRouter），六个页面：
 npm install
 npm run dev        # 开发服务器 http://127.0.0.1:5173
 npm run build      # 类型检查 + 生产构建 → dist/
-npm test           # 引擎与几何内核数学验证（node:test，123 项）
+npm test           # 引擎与几何内核数学验证（node:test，135 项）
 npm run typecheck  # tsc --noEmit
 node scripts/verify04.mjs  # 三维交互浏览器实测（需 dev server；headless Edge + SwiftShader，23 项）
 node scripts/verify05.mjs  # 三视图投影浏览器实测（14 项：标注/线型/SVG/联动/同步）
@@ -98,6 +98,8 @@ node scripts/perf14.mjs    # 生产构建性能实测（11 项：分块/传输/�
 | Windows（Chromium/Edge，1440×900 桌面） | 已实测（verify04–14 + perf14） |
 | 移动视口模拟（390×844、844×390、768×1024，触控与缩放） | 已实测（verify14） |
 | 生产包传输/缓存/分块/主线程阻塞 | 已实测（perf14，本地 preview） |
+| 算法正确性独立复核（自写射线求交 oracle + 随机多胞体压力 + 求解召回） | 已实测（`npx tsx scripts/audit15.ts`，原始输出 ARTIFACTS_audit15.txt） |
+| 严格复审报告（缺陷-证据-严重度-成本-风险 + 未修清单） | 见 REVIEW-15.md |
 | **真机 iPhone Safari** | **未测**（本机为 Windows，无 iOS 设备）；需真机复核 PERFORMANCE.md §7 清单 |
 | **真机 macOS Safari** | **未测**；同上 |
 | Lighthouse / 慢网节流 | 未运行，不提供相关分数与耗时宣称 |

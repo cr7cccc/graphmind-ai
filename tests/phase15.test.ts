@@ -18,6 +18,8 @@ import { buildDraftPlan } from '../src/core/draftplan';
 import type { Stroke2D, Vec3, ViewId } from '../src/core/types';
 import { judgePractice } from '../src/engines/PracticeJudge';
 import { BANK, loadProblem } from '../src/engines/ProblemBank';
+import { geoSignature } from '../src/engines/ThirdViewSolver';
+import type { ViewGraphic } from '../src/core/exercise';
 import type { RawSeg } from '../src/core/normalize2d';
 import { runSelfTest } from '../src/core/selftest';
 import { APP_VERSION, SELFTEST_ITEM_COUNT } from '../src/core/version';
@@ -296,4 +298,58 @@ test('版本号单一来源且与 CHANGELOG 顶部一致', () => {
   const top = /## \[(\d+\.\d+\.\d+)\]/.exec(log)?.[1];
   assert.ok(top, 'CHANGELOG 顶部应有版本标题');
   assert.equal(APP_VERSION, top, `src/core/version.ts 的 APP_VERSION(${APP_VERSION}) 应等于 CHANGELOG 顶部 ${top}`);
+});
+
+/* ============ 第二轮复审：单元复体中心线 + 干扰项错因多样性 ============ */
+
+test('方孔底板（单元复体）三视图含对称中心线，位置可手算核对', () => {
+  const spec = ALL_MODEL_LIBRARY.find((s) => s.id === 'cell-holeplate')!;
+  const p = defaultParams(spec); // L=60 W=60 H=20 hw=20
+  const b = buildBundle(spec, p);
+  const d = b.drawing;
+  const centers = d.strokes.filter((s) => s.type === 'center');
+  assert.ok(centers.length >= 4, `中心线笔画数=${centers.length}（主/左各 1 条轴线 + 俯视十字 2 条）`);
+  for (const view of ['front', 'top', 'left'] as ViewId[]) {
+    const off = d.views[view];
+    const list = centers.filter((s) => s.view === view);
+    assert.ok(list.length >= 1, `${view} 视图应有中心线`);
+    if (view === 'front' || view === 'left') {
+      const localX = list[0].points[0].x - off.x;
+      const expect = view === 'front' ? p.L / 2 : p.W / 2; // 孔居中 → 对称轴线在 L/2（主视）、W/2（左视）
+      assert.ok(Math.abs(localX - expect) < 0.01, `${view} 中心线应位于孔的对称面：局部 x=${localX.toFixed(2)}，应为 ${expect}`);
+    } else {
+      const h = list.find((s) => Math.abs(s.points[0].y - s.points[1].y) < 1e-9);
+      const v = list.find((s) => Math.abs(s.points[0].x - s.points[1].x) < 1e-9);
+      assert.ok(h && v, '俯视图应为十字中心线');
+      assert.ok(Math.abs(h.points[0].y - off.y - p.W / 2) < 0.01, '水平中心线在 W/2');
+      assert.ok(Math.abs(v.points[0].x - off.x - p.L / 2) < 0.01, '竖直中心线在 L/2');
+    }
+  }
+});
+
+test('无封闭贯通孔的单元复体不得臆造中心线（保守性）', () => {
+  for (const id of ['cell-cuboid', 'cell-notch', 'cell-double', 'cell-corner', 'cell-double-notch', 'cell-slotted', 'cell-lstep']) {
+    const spec = ALL_MODEL_LIBRARY.find((s) => s.id === id)!;
+    const b = buildBundle(spec, defaultParams(spec));
+    const c = b.drawing.strokes.filter((s) => s.type === 'center').length;
+    assert.equal(c, 0, `${id} 不含被材料包围的贯通方孔，不应出现中心线（实得 ${c}）`);
+  }
+});
+
+test('题库干扰项：每题恰一正确 + 3 个互异错因，全库覆盖 ≥6 类错因', () => {
+  const labels = new Set<string>();
+  for (const p of BANK) {
+    const l = loadProblem(p);
+    assert.equal(l.errors.length, 3, `${p.id} 干扰项数=${l.errors.length}`);
+    assert.equal(l.quiz.filter((o) => o.correct).length, 1, `${p.id} 自测必须恰一正确`);
+    const sig = (g: ViewGraphic) => geoSignature(g);
+    const sSet = new Set<string>();
+    for (const e of l.errors) {
+      assert.notEqual(sig(e.graphic), sig(l.answer), `${p.id} 干扰项 ${e.label} 与标准答案同签名`);
+      sSet.add(sig(e.graphic));
+      labels.add(e.label);
+    }
+    assert.equal(sSet.size, 3, `${p.id} 干扰项彼此重复`);
+  }
+  assert.ok(labels.size >= 6, `全库错因类别仅 ${labels.size} 类（要求 ≥6）：${[...labels].join('、')}`);
 });
