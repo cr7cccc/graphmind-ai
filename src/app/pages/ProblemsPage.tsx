@@ -1,114 +1,205 @@
 /**
- * ProblemsPage — 交互题库：例题列表（加载到工作台）+ 快速练习（补画第三视图）。
- * 例题与练习全部由统一几何内核生成；尚未实现的能力（如上传题目识别）明确标注"开发中"。
+ * ProblemsPage — 阶段08 高质量交互题库。
+ * 12 题（基础/进阶/挑战 4/4/4），全部由统一引擎实时生成模型/视图/答案/动画。
+ * 分类、搜索、难度筛选、随机练习、学习进度（本机存储）；每题自测（正确投影 vs 真实派生错误）。
+ * 精选演示案例（GM-10 内腔）一键进入工作台联动演示。
  */
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MODEL_LIBRARY } from '../../core/library';
-import { PROBLEMS, filterProblems, specOf, type Problem } from '../../engines/ProblemLibrary';
+import { BANK, filterBank, loadProblem, randomBank, type BankProblem, type LoadedProblem, type Tier } from '../../engines/ProblemBank';
+import { extractView } from '../../core/exercise';
+import { storage } from '../../engines/StorageService';
+import { MiniView } from '../components/MiniView';
 import { useStore, useToast } from '../store';
-import { PracticePanel } from '../components/PracticePanel';
-import { ErrorBoundary } from '../ErrorBoundary';
 
-const CATEGORIES = [null, '基本体', '切割体', '组合体'] as const;
-const DIFFICULTIES = [null, 1, 2, 3] as const;
+const VIEW_NAME: Record<string, string> = { front: '主视图', top: '俯视图', left: '左视图' };
+const TIERS: (Tier | null)[] = [null, '基础', '进阶', '挑战'];
 
 export function ProblemsPage() {
-  const [mode, setMode] = useState<'problems' | 'practice'>('problems');
-  const [category, setCategory] = useState<string | null>(null);
-  const [difficulty, setDifficulty] = useState<number | null>(null);
   const { dispatch } = useStore();
   const { push } = useToast();
   const navigate = useNavigate();
+  const [tier, setTier] = useState<Tier | null>(null);
+  const [query, setQuery] = useState('');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const [progress, setProgress] = useState(() => storage.getBankProgress());
 
-  const list = useMemo(() => filterProblems(category, difficulty), [category, difficulty]);
+  const list = useMemo(() => filterBank({ tier, query }), [tier, query]);
+  const selected: LoadedProblem | null = useMemo(() => {
+    const p = BANK.find((x) => x.id === selectedId);
+    return p ? loadProblem(p) : null;
+  }, [selectedId]);
 
-  const loadProblem = (p: Problem) => {
-    try {
-      const spec = specOf(p);
-      dispatch({ type: 'load-problem', problemId: p.id, specId: spec.id, params: { ...p.params } });
-      navigate('/workbench');
-    } catch (err) {
-      push(`例题加载失败：${err instanceof Error ? err.message : String(err)}`);
+  const open = (p: BankProblem) => {
+    setSelectedId(p.id);
+    setChosen(null);
+    setRevealed(false);
+    storage.markBankSeen(p.id);
+    setProgress(storage.getBankProgress());
+  };
+
+  const answer = (key: string, correct: boolean) => {
+    if (chosen || !selected) return;
+    setChosen(key);
+    if (correct) {
+      storage.markBankSolved(selected.problem.id);
+      setProgress(storage.getBankProgress());
+      push(`回答正确：${selected.problem.name} 已掌握`);
+    } else {
+      push('回答错误：对照典型错误说明检查可见性与三等关系');
     }
   };
+
+  const loadToWorkbench = (p: BankProblem) => {
+    dispatch({ type: 'select-model', specId: p.specId, params: p.params });
+    navigate('/workbench');
+  };
+
+  const demo = (p: BankProblem) => {
+    navigate(`/workbench?demo=1&spec=${p.specId}&target=${p.targetView}`);
+  };
+
+  const solvedCount = BANK.filter((p) => progress[p.id]?.solved).length;
 
   return (
     <div className="page problems-page">
       <div className="page-head">
-        <div className="page-title">
-          <h2>交互题库</h2>
-          <p>例题由统一几何内核按参数生成；练习题（补画第三视图）实时出题、即时判定。所有图样真实可验证。</p>
-        </div>
-        <nav className="mode-switch" role="tablist" aria-label="题库模式">
-          <button className={`mode-btn${mode === 'problems' ? ' active' : ''}`} role="tab" aria-selected={mode === 'problems'} type="button" onClick={() => setMode('problems')}>例题列表</button>
-          <button className={`mode-btn${mode === 'practice' ? ' active' : ''}`} role="tab" aria-selected={mode === 'practice'} type="button" onClick={() => setMode('practice')}>快速练习</button>
-        </nav>
+        <h2>交互题库</h2>
+        <p className="page-sub">
+          {BANK.length} 道原创例题（基础4 / 进阶4 / 挑战4），模型·视图·答案·动画全部由统一几何引擎实时生成；
+          已掌握 {solvedCount}/{BANK.length}。挑战级含多解与信息不足案例，系统不猜测唯一答案。
+        </p>
       </div>
 
-      {mode === 'problems' ? (
-        <>
-          <div className="filter-bar" role="group" aria-label="筛选">
-            <div className="filter-group">
-              <span className="filter-label">类别</span>
-              {CATEGORIES.map((c) => (
-                <button key={String(c)} className={`chip-btn${category === c ? ' on' : ''}`} type="button" onClick={() => setCategory(c)}>
-                  {c ?? '全部'}
-                </button>
-              ))}
+      <div className="bank-toolbar">
+        <input
+          className="bank-search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="搜索题号 / 名称 / 知识点 / 尺寸…"
+          aria-label="搜索题库"
+        />
+        <div className="seg-group" role="group" aria-label="难度筛选">
+          {TIERS.map((t) => (
+            <button key={t ?? 'all'} className={`seg-btn${tier === t ? ' on' : ''}`} type="button" onClick={() => setTier(t)}>
+              {t ?? '全部'}
+            </button>
+          ))}
+        </div>
+        <button className="ghost-btn" type="button" onClick={() => open(randomBank(selectedId ?? undefined))}>随机练习</button>
+      </div>
+
+      <div className="bank-grid">
+        {list.map((p) => (
+          <article className={`bank-card${selectedId === p.id ? ' active' : ''}`} key={p.id}>
+            <header>
+              <b>{p.id}</b>
+              <span className={`tier-badge t${p.difficulty}`}>{p.tier}</span>
+              <span className="difficulty">{'★'.repeat(p.difficulty)}</span>
+              {progress[p.id]?.solved && <span className="prog-badge solved">已掌握</span>}
+              {!progress[p.id]?.solved && progress[p.id]?.seen && <span className="prog-badge">已学习</span>}
+            </header>
+            <h3>{p.name}</h3>
+            <p className="bank-dims">{p.dims}</p>
+            <p className="bank-views">已知 {p.knownViews.map((v) => VIEW_NAME[v]).join('+')} → 求 {VIEW_NAME[p.targetView]}</p>
+            <div className="bank-tags">{p.knowledge.map((k) => <span key={k}>{k}</span>)}</div>
+            <div className="bank-actions">
+              <button className="ghost-btn small" type="button" onClick={() => open(p)}>打开 / 自测</button>
+              {p.demo && <button className="primary-btn small" type="button" onClick={() => demo(p)}>现场演示</button>}
             </div>
-            <div className="filter-group">
-              <span className="filter-label">难度</span>
-              {DIFFICULTIES.map((d) => (
-                <button key={String(d)} className={`chip-btn${difficulty === d ? ' on' : ''}`} type="button" onClick={() => setDifficulty(d)}>
-                  {d ? '★'.repeat(d) : '全部'}
-                </button>
-              ))}
+          </article>
+        ))}
+        {list.length === 0 && <p className="empty-state">没有匹配的题目，试试清空搜索或切换难度。</p>}
+      </div>
+
+      {selected && (
+        <section className="card bank-detail">
+          <div className="card-head">
+            <h2>{selected.problem.id} · {selected.problem.name}</h2>
+            <div className="tool-group">
+              <button className="ghost-btn small" type="button" onClick={() => loadToWorkbench(selected.problem)}>载入工作台</button>
+              {selected.problem.demo && <button className="primary-btn small" type="button" onClick={() => demo(selected.problem)}>现场演示</button>}
+              <button className="ghost-btn small" type="button" onClick={() => setSelectedId(null)}>收起</button>
             </div>
-            <span className="filter-count">{list.length} / {PROBLEMS.length} 题</span>
           </div>
 
-          <div className="problem-grid">
-            {list.map((p) => {
-              const spec = MODEL_LIBRARY.find((s) => s.id === p.specId)!;
-              return (
-                <article className="problem-card card" key={p.id}>
-                  <div className="problem-card-head">
-                    <span className="problem-tag">{spec.category}</span>
-                    <span className="difficulty">{'★'.repeat(p.difficulty)}</span>
-                  </div>
-                  <h3>{p.title}</h3>
-                  <p className="problem-task">{p.task}</p>
-                  <div className="problem-tags">
-                    {p.tags.map((t) => (
-                      <span className="tag" key={t}>{t}</span>
-                    ))}
-                  </div>
-                  <div className="problem-card-foot">
-                    <span className="muted small">已知：{p.givenViews.map((v) => ({ front: '主视图', top: '俯视图', left: '左视图' }[v])).join(' + ')}</span>
-                    <button className="primary-btn" type="button" onClick={() => loadProblem(p)}>加载到工作台</button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-
-          <div className="upload-placeholder card">
-            <div className="upload-head">
-              <strong>上传题目图片识别</strong>
-              <span className="dev-badge">开发中<span className="dev-tag">规划</span></span>
+          <div className="bank-detail-body">
+            <div className="bank-known">
+              <h3 className="panel-title">已知视图{selected.problem.silhouetteOnly ? '（仅轮廓，虚线缺失）' : ''}</h3>
+              <div className="bank-known-views">
+                {selected.problem.knownViews.map((v) => (
+                  <figure key={v}>
+                    <MiniView graphic={knownGraphic(selected, v)} title={VIEW_NAME[v]} />
+                    <figcaption>{VIEW_NAME[v]}</figcaption>
+                  </figure>
+                ))}
+              </div>
+              <p className="panel-hint">{selected.problem.dims} · 待求：{VIEW_NAME[selected.problem.targetView]}</p>
+              <h3 className="panel-title">知识点</h3>
+              <div className="bank-tags">{selected.problem.knowledge.map((k) => <span key={k}>{k}</span>)}</div>
+              {selected.solver && (
+                <div className={`solve-banner ${selected.solver.status}`}>
+                  <b>求解器判定：{selected.solver.status}</b>
+                  <p>{selected.solver.message}</p>
+                </div>
+              )}
             </div>
-            <p className="muted">
-              上传工程图照片并自动识别已知视图，需接入真实视觉识别后端（Cloud Agents）。为杜绝虚假识别，
-              在后端接入并验证之前，本入口不提供任何"演示效果"，请使用上方真实例题与练习。
-            </p>
+
+            <div className="bank-quiz">
+              <h3 className="panel-title">自测：选出正确的{VIEW_NAME[selected.problem.targetView]}</h3>
+              <div className="quiz-grid">
+                {selected.quiz.map((o) => (
+                  <button
+                    key={o.key}
+                    type="button"
+                    className={`quiz-opt${chosen === o.key ? (o.correct ? ' correct' : ' wrong') : ''}${chosen && o.correct ? ' correct' : ''}`}
+                    disabled={!!chosen}
+                    onClick={() => answer(o.key, o.correct)}
+                  >
+                    <MiniView graphic={o.graphic} title={`选项${o.key}`} />
+                    <span>{o.key}</span>
+                  </button>
+                ))}
+              </div>
+              {chosen && (
+                <p className="quiz-feedback">
+                  {selected.quiz.find((o) => o.key === chosen)?.correct
+                    ? '✓ 正确。该选项与标准投影逐线一致。'
+                    : '✗ 错误。正确选项已标出；对照下方典型错误理解差异。'}
+                </p>
+              )}
+              <div className="bank-actions">
+                <button className="ghost-btn small" type="button" onClick={() => setRevealed(!revealed)}>
+                  {revealed ? '隐藏标准答案' : '显示标准答案'}
+                </button>
+              </div>
+              {revealed && (
+                <figure className="bank-answer">
+                  <MiniView graphic={selected.answer} title="标准答案" />
+                  <figcaption>标准{VIEW_NAME[selected.problem.targetView]}（统一引擎投影）</figcaption>
+                </figure>
+              )}
+              <h3 className="panel-title">解题说明</h3>
+              <p className="bank-solution">{selected.problem.solution}</p>
+              <h3 className="panel-title">典型错误</h3>
+              <ul className="bank-errors">
+                {selected.errors.map((e) => (
+                  <li key={e.id}><b>{e.label}</b>：{e.description}</li>
+                ))}
+              </ul>
+              <p className="panel-hint">教学动画：载入工作台后在“逐笔制图动画”卡片跟随步骤绘制本题第三视图。</p>
+            </div>
           </div>
-        </>
-      ) : (
-        <ErrorBoundary label="快速练习">
-          <PracticePanel />
-        </ErrorBoundary>
+        </section>
       )}
     </div>
   );
+}
+
+function knownGraphic(loaded: LoadedProblem, v: string) {
+  const g = extractView(loaded.drawing, v as 'front');
+  if (!loaded.problem.silhouetteOnly) return g;
+  return { ...g, strokes: g.strokes.filter((s) => s.type !== 'hidden') };
 }

@@ -1119,3 +1119,37 @@ button { font-family: inherit; }
 .draft-strokes path.draft-active { stroke: var(--site-accent); }
 .linked-stroke { stroke: #e0452c; stroke-width: 3; opacity: .85; }
 @media (max-width: 1100px) { .draft-body { grid-template-columns: 1fr; } .draft-canvas { border-right: 0; border-bottom: 1px solid var(--site-border); height: 320px; } .draft-steps { max-height: 260px; } }
+
+/* 阶段08：题库 */
+.bank-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0; }
+.bank-search { flex: 1; min-width: 220px; }
+.bank-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.bank-card { border: 1px solid var(--site-border); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; background: var(--site-card); }
+.bank-card.active { border-color: var(--site-accent); }
+.bank-card header { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.bank-card h3 { margin: 0; font-size: 15px; }
+.bank-dims, .bank-views { margin: 0; font-size: 12px; color: var(--site-muted); }
+.tier-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--site-accent) 16%, transparent); color: var(--site-accent); }
+.tier-badge.t2 { background: color-mix(in srgb, #d9822b 18%, transparent); color: #d9822b; }
+.tier-badge.t3 { background: color-mix(in srgb, #d0453c 16%, transparent); color: #d0453c; }
+.prog-badge { margin-left: auto; font-size: 11px; color: var(--site-muted); }
+.prog-badge.solved { color: #2f9e63; font-weight: 700; }
+.bank-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.bank-tags span { font-size: 11px; border: 1px solid var(--site-border); border-radius: 999px; padding: 1px 8px; color: var(--site-muted); }
+.bank-actions { display: flex; gap: 8px; margin-top: auto; }
+.bank-detail { margin-top: 14px; }
+.bank-detail-body { display: grid; grid-template-columns: 380px 1fr; gap: 14px; padding: 12px 14px; }
+.bank-known-views { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bank-known-views figure, .bank-answer { margin: 0; }
+.bank-known-views .mini-view, .bank-answer .mini-view { width: 100%; height: 130px; border: 1px solid var(--site-border); border-radius: 8px; background: #fff; }
+.bank-known-views figcaption, .bank-answer figcaption { font-size: 11px; color: var(--site-muted); text-align: center; padding-top: 3px; }
+.quiz-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.quiz-opt { border: 2px solid var(--site-border); border-radius: 10px; background: #fff; padding: 6px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; align-items: center; font: inherit; }
+.quiz-opt .mini-view { width: 100%; height: 110px; }
+.quiz-opt.correct { border-color: #2f9e63; }
+.quiz-opt.wrong { border-color: #d0453c; }
+.quiz-opt:disabled { cursor: default; }
+.quiz-feedback { font-size: 13px; font-weight: 600; }
+.bank-solution { font-size: 13px; line-height: 1.65; }
+.bank-errors { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.6; color: var(--site-muted); }
+@media (max-width: 1000px) { .bank-detail-body { grid-template-columns: 1fr; } .quiz-grid { grid-template-columns: repeat(2, 1fr); } }

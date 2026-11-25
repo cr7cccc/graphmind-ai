@@ -160,3 +160,7 @@
 ## 十二、阶段07 增补：可解释逐笔动画（draftplan + DraftView + DraftPlayer）
 
 `buildDraftPlan(drawing, targetView)` 从真实三视图派生结构化步骤（含交点实算与解释模板）；`DraftView` 以 dashoffset 逐段揭示 + 辅助线 cleanup 淡出 + 笔尖；`DraftPlayer` 提供完整控制与步骤解释列表；当前步骤经 source3D/strokeId 联动三维与全图。末帧一致性由 finalPaths vs finalStandardD 与步骤覆盖断言保证。详见 DRAFTING.md。
+
+## 十三、阶段08 增补：交互题库（ProblemBank + ProblemsPage）
+
+`BANK` 12 题元数据 + `loadProblem` 实时派生（bundle/答案/plan/自适应典型错误/自测/求解判定）；进度经 StorageService gm-bank-progress；UI 分类/搜索/筛选/随机/详情/演示。求解器新增 silhouetteOnly 模式与三个轴对齐族。详见 PROBLEMS.md。

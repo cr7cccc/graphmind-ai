@@ -12,10 +12,10 @@ import { meshVolume } from '../src/core/solid';
 
 test('模型库：解析 + 单元共 15 个规格，id 唯一、引用可解析、默认参数合法', () => {
   assert.equal(MODEL_LIBRARY.length, 9);
-  assert.equal(CELL_MODEL_LIBRARY.length, 6);
-  assert.equal(ALL_MODEL_LIBRARY.length, 15);
+  assert.equal(CELL_MODEL_LIBRARY.length, 9);
+  assert.equal(ALL_MODEL_LIBRARY.length, 18);
   const ids = new Set(ALL_MODEL_LIBRARY.map((s) => s.id));
-  assert.equal(ids.size, 15);
+  assert.equal(ids.size, 18);
   for (const s of ALL_MODEL_LIBRARY) {
     assert.ok(findSpec(s.id) === s);
     assert.equal(validateParams(s, defaultParams(s)), null, `${s.id} 默认参数应合法`);
@@ -53,6 +53,9 @@ test('统一管线：单元模型体积与手算公式一致（默认参数）',
     'cell-notch': 60 * 40 * 40 - 20 * 40 * 20,
     'cell-slotted': 60 * 40 * 40 - 20 * 40 * 20,
     'cell-holeplate': 60 * 60 * 20 - 20 * 20 * 20,
+    'cell-corner': 60 * 40 * 30 - 20 * 20 * 30,
+    'cell-double-notch': 60 * 40 * 40 - 20 * 40 * 20 - 20 * 40 * 20,
+    'cell-cavity': 60 * 40 * 40 - 20 * 20 * 20,
   };
   for (const spec of CELL_MODEL_LIBRARY) {
     const bundle = buildBundle(spec, defaultParams(spec));

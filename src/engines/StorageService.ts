@@ -42,6 +42,7 @@ const KEY = {
   history: 'gm-history',
   selftest: 'gm-selftest',
   lastModel: 'gm-last-model',
+  bank: 'gm-bank-progress',
 } as const;
 
 export interface StorageBackend {
@@ -173,6 +174,26 @@ export class StorageService {
   getSelfTest(): SelfTestRecord | null {
     const r = this.readJSON<SelfTestRecord | null>(KEY.selftest, null);
     return r && typeof r.at === 'number' ? r : null;
+  }
+
+  // ---- 题库学习进度（阶段08） ----
+  getBankProgress(): Record<string, { seen: boolean; solved: boolean; at: number }> {
+    const r = this.readJSON<Record<string, { seen: boolean; solved: boolean; at: number }> | null>(KEY.bank, null);
+    return r && typeof r === 'object' ? r : {};
+  }
+
+  markBankSeen(id: string): void {
+    const all = this.getBankProgress();
+    const cur = all[id] ?? { seen: false, solved: false, at: 0 };
+    all[id] = { ...cur, seen: true, at: Date.now() };
+    this.writeJSON(KEY.bank, all);
+  }
+
+  markBankSolved(id: string): void {
+    const all = this.getBankProgress();
+    const cur = all[id] ?? { seen: false, solved: false, at: 0 };
+    all[id] = { seen: true, solved: true, at: Date.now() };
+    this.writeJSON(KEY.bank, all);
   }
 
   // ---- 最近模型 ----

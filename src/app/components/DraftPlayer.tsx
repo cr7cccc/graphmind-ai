@@ -15,9 +15,10 @@ interface Props {
   targetView: ViewId;
   onTargetView: (v: ViewId) => void;
   onActiveStep: (s: DraftStep | null) => void;
+  autoPlay?: boolean;
 }
 
-export function DraftPlayer({ drawing, targetView, onTargetView, onActiveStep }: Props) {
+export function DraftPlayer({ drawing, targetView, onTargetView, onActiveStep, autoPlay }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<DraftView | null>(null);
   const cbRef = useRef(onActiveStep);
@@ -63,6 +64,15 @@ export function DraftPlayer({ drawing, targetView, onTargetView, onActiveStep }:
   useEffect(() => {
     viewRef.current?.engine.setSpeed(speed);
   }, [speed]);
+
+  const playedPlan = useRef<unknown>(null);
+  useEffect(() => {
+    if (autoPlay && plan && viewRef.current && playedPlan.current !== plan) {
+      playedPlan.current = plan;
+      viewRef.current.engine.reset();
+      viewRef.current.play();
+    }
+  }, [autoPlay, plan]);
 
   const v = () => viewRef.current;
 

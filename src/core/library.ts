@@ -423,6 +423,80 @@ export const CELL_MODEL_LIBRARY: SolidSpec[] = [
       { title: '孔的投影', body: '俯视图孔为可见正方形；主/左视图孔壁积聚为两条竖直虚线。' },
     ],
   ),
+  cellSpec(
+    'cell-corner', '立角切块·单元', '切割体', 1,
+    '长方体切去一个贯通高度的立角（竖直角柱），俯视图为 L 形。',
+    [
+      { key: 'L', label: '长 L', min: 40, max: 80, step: 10, value: 60, unit: 'mm' },
+      { key: 'W', label: '宽 W', min: 30, max: 60, step: 10, value: 40, unit: 'mm' },
+      { key: 'H', label: '高 H', min: 20, max: 60, step: 10, value: 30, unit: 'mm' },
+      { key: 'cw', label: '切角长 cw', min: 10, max: 30, step: 10, value: 20, unit: 'mm' },
+      { key: 'cd', label: '切角宽 cd', min: 10, max: 30, step: 10, value: 20, unit: 'mm' },
+    ],
+    (p) => {
+      const nx = cellsOf(p.L), ny = cellsOf(p.W), nz = cellsOf(p.H);
+      const s = createSolid('cell-corner', '立角切块·单元', { nx, ny, nz }, CELL);
+      fillBox(s, [0, 0, 0], [nx, ny, nz]);
+      carveBox(s, [Math.max(1, nx - cellsOf(p.cw)), Math.max(1, ny - cellsOf(p.cd)), 0], [nx, ny, nz]);
+      return s;
+    },
+    [
+      { title: '贯通立角', body: '切角沿 Z 贯通，主视图与左视图外轮廓均出现可见缺口，俯视图为 L 形实形。' },
+      { title: '无隐藏线', body: '切角敞开于三个方向，所有棱边可见，三视图均无虚线——与顶部缺口体（有虚线）形成对照。' },
+    ],
+  ),
+  cellSpec(
+    'cell-double-notch', '双层缺口体·单元', '切割体', 2,
+    '长方体右上与左下各切一个贯通宽度的矩形缺口，主视图呈 Z 形轮廓。',
+    [
+      { key: 'L', label: '长 L', min: 60, max: 90, step: 10, value: 60, unit: 'mm' },
+      { key: 'W', label: '宽 W', min: 20, max: 60, step: 10, value: 40, unit: 'mm' },
+      { key: 'H', label: '高 H', min: 40, max: 70, step: 10, value: 40, unit: 'mm' },
+      { key: 'nw', label: '右上缺口宽 nw', min: 10, max: 30, step: 10, value: 20, unit: 'mm' },
+      { key: 'nd', label: '右上缺口深 nd', min: 10, max: 30, step: 10, value: 20, unit: 'mm' },
+      { key: 'nw2', label: '左下缺口宽 nw₂', min: 10, max: 30, step: 10, value: 20, unit: 'mm' },
+      { key: 'nd2', label: '左下缺口深 nd₂', min: 10, max: 30, step: 10, value: 20, unit: 'mm' },
+    ],
+    (p) => {
+      const nx = cellsOf(p.L), ny = cellsOf(p.W), nz = cellsOf(p.H);
+      const s = createSolid('cell-double-notch', '双层缺口体·单元', { nx, ny, nz }, CELL);
+      fillBox(s, [0, 0, 0], [nx, ny, nz]);
+      carveBox(s, [Math.max(1, nx - cellsOf(p.nw)), 0, Math.max(1, nz - cellsOf(p.nd))], [nx, ny, nz]);
+      carveBox(s, [0, 0, 0], [Math.min(nx - 1, cellsOf(p.nw2)), ny, Math.min(nz - 1, cellsOf(p.nd2))]);
+      return s;
+    },
+    [
+      { title: 'Z 形轮廓', body: '两个对角缺口使主视图呈 Z 形；两条缺口底/顶面在左视图积聚为水平虚线。' },
+      { title: '多层切割', body: '两次差集运算叠加，内部面自动消除；可用于练习“切割顺序不影响结果”的集合语义。' },
+    ],
+  ),
+  cellSpec(
+    'cell-cavity', '内腔体·单元', '切割体', 3,
+    '长方体内部封闭矩形空腔（不触及任何外表面），三视图均出现隐藏线框。',
+    [
+      { key: 'L', label: '长 L', min: 60, max: 90, step: 10, value: 60, unit: 'mm' },
+      { key: 'W', label: '宽 W', min: 40, max: 70, step: 10, value: 40, unit: 'mm' },
+      { key: 'H', label: '高 H', min: 40, max: 70, step: 10, value: 40, unit: 'mm' },
+      { key: 'cw', label: '腔长 cw', min: 10, max: 30, step: 10, value: 20, unit: 'mm' },
+      { key: 'cd', label: '腔宽 cd', min: 10, max: 30, step: 10, value: 20, unit: 'mm' },
+      { key: 'ch', label: '腔高 ch', min: 10, max: 30, step: 10, value: 20, unit: 'mm' },
+    ],
+    (p) => {
+      const nx = cellsOf(p.L), ny = cellsOf(p.W), nz = cellsOf(p.H);
+      const cx = Math.floor(nx / 2), cy = Math.floor(ny / 2), cz = Math.floor(nz / 2);
+      const hx = Math.max(1, Math.floor(cellsOf(p.cw) / 2));
+      const hy = Math.max(1, Math.floor(cellsOf(p.cd) / 2));
+      const hz = Math.max(1, Math.floor(cellsOf(p.ch) / 2));
+      const s = createSolid('cell-cavity', '内腔体·单元', { nx, ny, nz }, CELL);
+      fillBox(s, [0, 0, 0], [nx, ny, nz]);
+      carveBox(s, [Math.max(1, cx - hx), Math.max(1, cy - hy), Math.max(1, cz - hz)], [Math.min(nx - 1, cx + hx), Math.min(ny - 1, cy + hy), Math.min(nz - 1, cz + hz)]);
+      return s;
+    },
+    [
+      { title: '封闭空腔', body: '空腔不触及外表面，边界曲面含内外两层（surfaceComponents=2），体积=外盒−空腔。' },
+      { title: '隐藏线框', body: '空腔六个面在三个视图均被外壁遮挡，积聚为矩形虚线框——隐藏线判断的典型挑战。' },
+    ],
+  ),
 ];
 
 /** 全模型库（解析图元 + 单元复体），供工作台/首页/状态解析统一使用 */

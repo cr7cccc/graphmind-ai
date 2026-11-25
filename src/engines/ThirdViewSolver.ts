@@ -64,6 +64,8 @@ export interface SolverInput {
   cellSize?: number;
   constraints?: SolverConstraints;
   budget?: SolverBudget;
+  /** 仅轮廓模式：已知视图未提供虚线时，只比对可见线（多解教学案例） */
+  silhouetteOnly?: boolean;
 }
 
 export interface SolvedCandidate {
@@ -130,10 +132,10 @@ function canonPoints(pts: { x: number; y: number }[], closed: boolean): string {
 }
 
 /** 几何签名：仅可见+隐藏（中心线为标注不参与），平移到内容包围盒原点 + 规范化全几何点列 */
-export function geoSignature(g: ViewGraphic): string {
+export function geoSignature(g: ViewGraphic, visibleOnly = false): string {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const s of g.strokes) {
-    if (s.type === 'center') continue;
+    if (s.type === 'center' || (visibleOnly && s.type === 'hidden')) continue;
     for (const p of s.points) {
       minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
       minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
@@ -142,7 +144,7 @@ export function geoSignature(g: ViewGraphic): string {
   if (minX === Infinity) return 'empty';
   const parts: string[] = [];
   for (const s of g.strokes) {
-    if (s.type === 'center') continue;
+    if (s.type === 'center' || (visibleOnly && s.type === 'hidden')) continue;
     const shifted = s.points.map((p) => ({ x: p.x - minX, y: p.y - minY }));
     parts.push(`${s.type}:${s.closed ? 1 : 0}:${canonPoints(shifted, s.closed)}`);
   }
@@ -266,6 +268,18 @@ const FAMILIES: FamilyGen[] = [
     lattice: (b, c) => range(c, b.L - 2 * c, c).flatMap((w) => range(c, b.H - c, c).map((d) => ({ r: b.L / 2, h: b.H, w, d }))),
   },
   {
+    specId: 'cell-corner', family: '立角切块', curved: false, tags: { slot: true },
+    lattice: (b, c) => range(c, b.L - c, c).flatMap((cw) => range(c, b.W - c, c).map((cd) => ({ L: b.L, W: b.W, H: b.H, cw, cd }))),
+  },
+  {
+    specId: 'cell-double-notch', family: '双层缺口体', curved: false, tags: { slot: true },
+    lattice: (b, c) => range(c, b.L / 2, c).flatMap((nw) => range(c, b.H - c, c).flatMap((nd) => range(c, b.L / 2, c).flatMap((nw2) => range(c, b.H - c, c).map((nd2) => ({ L: b.L, W: b.W, H: b.H, nw, nd, nw2, nd2 }))))),
+  },
+  {
+    specId: 'cell-cavity', family: '内腔体', curved: false, tags: { hole: true },
+    lattice: (b, c) => range(c, b.L - 2 * c, c).flatMap((cw) => range(c, b.W - 2 * c, c).flatMap((cd) => range(c, b.H - 2 * c, c).map((ch) => ({ L: b.L, W: b.W, H: b.H, cw, cd, ch })))),
+  },
+  {
     specId: 'hole-plate', family: '带圆孔底板', curved: true, tags: { hole: true },
     lattice: (b, c) => range(c, Math.min(b.L, b.W) / 2 - c, c).map((r) => ({ L: b.L, W: b.W, H: b.H, r })),
   },
@@ -311,8 +325,8 @@ function describeView(g: ViewGraphic): string {
 export function solveThirdView(input: SolverInput): SolverOutcome {
   const t0 = Date.now();
   const cell = input.cellSize ?? 10;
-  const maxCandidates = input.budget?.maxCandidates ?? 2000;
-  const maxMs = input.budget?.maxMs ?? 1500;
+  const maxCandidates = input.budget?.maxCandidates ?? 4000;
+  const maxMs = input.budget?.maxMs ?? 8000;
   const cons = input.constraints ?? {};
   const meta = COMBO_META[input.combo];
   const [vA, vB] = meta.known;
@@ -382,8 +396,8 @@ export function solveThirdView(input: SolverInput): SolverOutcome {
   const nz = Math.max(1, Math.round(H / cell));
 
   // 视觉壳（三维可行域）
-  const sigTargetA = geoSignature(gA);
-  const sigTargetB = geoSignature(gB);
+  const sigTargetA = geoSignature(gA, input.silhouetteOnly);
+  const sigTargetB = geoSignature(gB, input.silhouetteOnly);
   let hullCells = 0;
   let hullSolid: CellSolid | null = null;
   {
@@ -427,7 +441,7 @@ export function solveThirdView(input: SolverInput): SolverOutcome {
     searched++;
     const cA = extractView(drawing, vA);
     const cB = extractView(drawing, vB);
-    if (geoSignature(cA) !== sigTargetA || geoSignature(cB) !== sigTargetB) return;
+    if (geoSignature(cA, input.silhouetteOnly) !== sigTargetA || geoSignature(cB, input.silhouetteOnly) !== sigTargetB) return;
     const missing = extractView(drawing, meta.missing);
     // 同一立体的不同表示（视觉壳/单元/解析）去重：缺失视图几何 + 体积；优先保留可加载表示
     const solidKey = `${geoSignature(missing)}@${round(volume)}`;

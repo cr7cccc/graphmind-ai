@@ -5,7 +5,7 @@
  * 播放控制经共享 DrawingView 实例下发；笔画联动经 onActive/onHover 回传 store 派生高亮。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ALL_MODEL_LIBRARY, GENERAL_NOTES } from '../../core/library';
 import { runSelfTest } from '../../core/selftest';
 import { findProblem } from '../../engines/ProblemLibrary';
@@ -43,6 +43,21 @@ export function WorkbenchPage() {
   const [showAxes, setShowAxes] = useState(true);
   const [pickInfo, setPickInfo] = useState<PickResult | null>(null);
   const [draftTarget, setDraftTarget] = useState<ViewId>('left');
+  const [demoAuto, setDemoAuto] = useState(false);
+  const [searchParams] = useSearchParams();
+
+  // 现场演示入口：/workbench?demo=1&spec=..&target=..
+  useEffect(() => {
+    if (searchParams.get('demo') === '1') {
+      const spec = searchParams.get('spec');
+      const target = searchParams.get('target') as ViewId | null;
+      if (spec) dispatch({ type: 'select-model', specId: spec });
+      if (target === 'front' || target === 'top' || target === 'left') setDraftTarget(target);
+      setDemoAuto(true);
+      dispatch({ type: 'set-flag', key: 'link3d', value: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
   const [draftStep, setDraftStep] = useState<DraftStep | null>(null);
 
   const drawViewRef = useRef<DrawingView | null>(null);
@@ -485,6 +500,7 @@ export function WorkbenchPage() {
           targetView={draftTarget}
           onTargetView={setDraftTarget}
           onActiveStep={setDraftStep}
+          autoPlay={demoAuto}
         />
       </section>
     </div>
