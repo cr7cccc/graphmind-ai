@@ -70,6 +70,7 @@ export function App() {
 
   return (
     <div className="app-shell" data-page={location.pathname}>
+      <a className="skip-link" href="#main">跳到主要内容</a>
       <header className="topbar">
         <div className="brand">
           <NavLink to="/" className="brand-link" aria-label="返回首页">
@@ -112,7 +113,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="page-container">
+      <main id="main" className="page-container">
         <ErrorBoundary label="路由页面">
           <Routes>
             <Route path="/" element={<HomePage />} />

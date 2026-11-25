@@ -1197,3 +1197,141 @@ button { font-family: inherit; }
 .practice-right { display: flex; flex-direction: column; gap: 10px; }
 .practice-right .viewer3d { height: 240px; }
 @media (max-width: 1000px) { .practice-body { grid-template-columns: 1fr; } }
+
+/* ============================================================
+   阶段12 · 比赛级视觉升级（iOS 设计语言 × 专业工程软件）
+   仅视觉层覆盖与新增 UX 类；不改动任何功能选择器与算法。
+   ============================================================ */
+:root {
+  --site-bg: #f5f7fa;
+  --site-fg: #0b1f3a;
+  --site-accent: #1f6feb;
+  --site-on-accent: #ffffff;
+  --site-surface: #ffffff;
+  --site-muted: #5a6b85;
+  --site-border: #e3e8ef;
+  --site-radius: 12px;
+  --navy: #0b1f3a;
+  --eng-blue: #1f6feb;
+  --paper: #ffffff;
+  --ink: #101418;
+  --ink-hidden: #2a3138;
+  --ink-center: #4a5568;
+  --guide-ink: #7c93b4;
+  --grid-line: rgba(31, 111, 235, 0.05);
+  --shadow-1: 0 1px 2px rgba(11, 31, 58, 0.06);
+  --focus-ring: 0 0 0 3px rgba(31, 111, 235, 0.35);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --site-bg: #0a1220;
+    --site-fg: #e8eef7;
+    --site-accent: #6fb1ff;
+    --site-on-accent: #08111f;
+    --site-surface: #101b2d;
+    --site-muted: #a7b4c9;
+    --site-border: #223148;
+    --grid-line: rgba(111, 177, 255, 0.06);
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --focus-ring: 0 0 0 3px rgba(111, 177, 255, 0.4);
+  }
+}
+:root[data-theme="dark"] {
+  --site-bg: #0a1220;
+  --site-fg: #e8eef7;
+  --site-accent: #6fb1ff;
+  --site-on-accent: #08111f;
+  --site-surface: #101b2d;
+  --site-muted: #a7b4c9;
+  --site-border: #223148;
+  --grid-line: rgba(111, 177, 255, 0.06);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --focus-ring: 0 0 0 3px rgba(111, 177, 255, 0.4);
+}
+
+/* 字体与字号阶梯（iOS 语义） */
+body { font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; letter-spacing: -0.01em; }
+h1, h2, h3, h4 { letter-spacing: -0.02em; font-weight: 600; }
+.page-head h2 { font-size: 22px; }
+.panel-title { font-size: 13px; font-weight: 600; color: var(--site-muted); text-transform: none; }
+
+/* 顶栏：实色 + 发丝线，iOS 大标题栏感 */
+.topbar { background: var(--site-surface); border-bottom: 1px solid var(--site-border); box-shadow: none; backdrop-filter: none; }
+.nav-link { border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 500; }
+.nav-link.active { background: color-mix(in srgb, var(--site-accent) 12%, transparent); color: var(--site-accent); }
+
+/* 卡片：扁平 + 发丝边框 + 极轻投影，禁止装饰性渐变 */
+.card { background: var(--site-surface); border: 1px solid var(--site-border); border-radius: 14px; box-shadow: var(--shadow-1); }
+.card-head { border-bottom: 1px solid var(--site-border); }
+
+/* iOS 分段控件 */
+.seg-group { background: color-mix(in srgb, var(--site-fg) 6%, transparent); border: 0; border-radius: 9px; padding: 2px; gap: 2px; }
+.seg-btn { border: 0; border-radius: 7px; padding: 5px 12px; font-size: 12px; font-weight: 500; color: var(--site-muted); background: transparent; transition: background var(--dur), color var(--dur); }
+.seg-btn + .seg-btn { border-left: 0; }
+.seg-btn.on { background: var(--site-surface); color: var(--site-fg); box-shadow: var(--shadow-1); font-weight: 600; }
+:root[data-theme="dark"] .seg-btn.on { background: color-mix(in srgb, var(--site-accent) 26%, transparent); color: var(--site-fg); }
+
+/* 按钮：iOS 填充/ tint 风格 + 按压微交互 */
+.primary-btn { background: var(--site-accent); color: var(--site-on-accent); border: 0; border-radius: 10px; font-weight: 600; padding: 8px 16px; transition: transform 120ms ease, filter 120ms ease; }
+.primary-btn:hover { filter: brightness(1.06); }
+.primary-btn:active { transform: scale(0.98); }
+.ghost-btn, .chip-btn { background: color-mix(in srgb, var(--site-accent) 10%, transparent); color: var(--site-accent); border: 0; border-radius: 9px; font-weight: 500; transition: background 120ms ease, transform 120ms ease; }
+.ghost-btn:hover, .chip-btn:hover { background: color-mix(in srgb, var(--site-accent) 16%, transparent); }
+.ghost-btn:active, .chip-btn:active { transform: scale(0.98); }
+.chip-btn.toggle[aria-pressed="true"] { background: var(--site-accent); color: var(--site-on-accent); }
+
+/* 可访问性：焦点环 / 跳过链接 / 屏幕阅读器 */
+:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 8px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: 8px; top: -48px; z-index: 100; background: var(--site-accent); color: var(--site-on-accent); padding: 8px 14px; border-radius: 0 0 10px 10px; transition: top 120ms ease; }
+.skip-link:focus { top: 0; }
+
+/* 工程画布：恒白纸 + 墨色线型，主题不影响辨认 */
+.drawing2d, .practice-canvas, .rec-canvas, .mini-view, .draft-canvas { background: #ffffff; }
+.lt-visible { stroke: #101418; }
+.lt-hidden { stroke: #2a3138; }
+.lt-center { stroke: #4a5568; }
+.guides path, .draft-guides path { stroke: #7c93b4; }
+.view-label, .dims .dim-text { fill: #3c4a60; }
+.dims .dim-line, .dims .dim-ext { stroke: #3c4a60; }
+.dims .dim-arrow { fill: #3c4a60; }
+
+/* 首页：简洁首屏 + 案例 */
+.hero { padding: 28px 0 8px; }
+.hero-brand { margin: 0 0 6px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; color: var(--site-accent); text-transform: uppercase; }
+.hero h2 { font-size: 34px; line-height: 1.15; margin: 0 0 8px; color: var(--site-fg); }
+.hero-sub { margin: 0 0 16px; font-size: 15px; color: var(--site-muted); max-width: 560px; }
+.case-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.case-card { padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.case-card h4 { margin: 0; font-size: 15px; }
+.case-card p { margin: 0; font-size: 12px; color: var(--site-muted); }
+@media (max-width: 900px) { .case-grid { grid-template-columns: 1fr; } .hero h2 { font-size: 26px; } }
+
+/* 工作台：快捷栏 / 折叠侧栏 / 全屏学习 */
+.wb-quickbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.wb-quick-select select { max-width: 220px; }
+.wb-quick-hint { font-size: 11px; color: var(--site-muted); margin-left: auto; }
+.wb-layout.sidebar-collapsed { grid-template-columns: 0 minmax(0, 5fr) minmax(0, 7fr); }
+.wb-layout.sidebar-collapsed .wb-left { display: none; }
+body[data-gm-fullscreen="1"] .topbar, body[data-gm-fullscreen="1"] .footer { display: none; }
+.fullscreen-mode { padding-top: 8px; }
+.fullscreen-mode .viewer-card .viewer3d { height: clamp(360px, 62vh, 760px); }
+.fullscreen-mode .wb-quick-hint { display: none; }
+
+/* 引导面板 */
+.onboard-panel { max-width: 460px; }
+.onboard-list { margin: 10px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.6; }
+
+/* 空 / 加载 / 错误状态（iOS 提示风格） */
+.empty-state { padding: 28px 16px; text-align: center; color: var(--site-muted); font-size: 13px; }
+.drawing-loading, .drawing-error { border-radius: 12px; }
+.spinner { border: 2px solid color-mix(in srgb, var(--site-accent) 25%, transparent); border-top-color: var(--site-accent); animation: gm-spin 0.8s linear infinite; }
+@keyframes gm-spin { to { transform: rotate(360deg); } }
+
+/* 微交互克制：仅 hover/active/焦点与步骤高亮过渡 */
+.model-card, .bank-card, .case-card, .candidate-card, .step-chip, .draft-step, .quiz-opt { transition: border-color 140ms ease, background 140ms ease, transform 140ms ease; }
+.model-card:hover, .bank-card:hover, .case-card:hover { border-color: color-mix(in srgb, var(--site-accent) 45%, var(--site-border)); }
+.step-chip.active, .draft-step.active { box-shadow: var(--focus-ring); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

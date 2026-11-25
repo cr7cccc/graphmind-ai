@@ -47,6 +47,9 @@ export function WorkbenchPage() {
   const [pickInfo, setPickInfo] = useState<PickResult | null>(null);
   const [draftTarget, setDraftTarget] = useState<ViewId>('left');
   const [demoAuto, setDemoAuto] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [showOnboard, setShowOnboard] = useState(() => { try { return localStorage.getItem('gm-onboarded') !== '1'; } catch { return false; } });
   const [searchParams] = useSearchParams();
 
   // 现场演示入口：/workbench?demo=1&spec=..&target=..
@@ -135,9 +138,12 @@ export function WorkbenchPage() {
   // 空格播放/暂停
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'Space') return;
       const t = e.target as HTMLElement;
-      if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLButtonElement || t instanceof HTMLTextAreaElement) return;
+      const inField = t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLButtonElement || t instanceof HTMLTextAreaElement;
+      if (e.code === 'Escape') { setFullscreen(false); setShowOnboard(false); return; }
+      if (inField) return;
+      if (e.code === 'KeyF') { e.preventDefault(); setFullscreen((f) => !f); return; }
+      if (e.code !== 'Space') return;
       e.preventDefault();
       drawViewRef.current?.toggle();
     };
@@ -203,9 +209,47 @@ export function WorkbenchPage() {
 
   const drawOpts = state.drawOpts;
 
+  useEffect(() => {
+    document.body.dataset.gmFullscreen = fullscreen ? '1' : '0';
+    return () => { document.body.dataset.gmFullscreen = '0'; };
+  }, [fullscreen]);
+
+  const dismissOnboard = () => {
+    setShowOnboard(false);
+    try { localStorage.setItem('gm-onboarded', '1'); } catch { /* 忽略 */ }
+  };
+
   return (
-    <div className="page workbench-page">
-      <div className="wb-layout">
+    <div className={`page workbench-page${fullscreen ? ' fullscreen-mode' : ''}`}>
+      <div className="wb-quickbar">
+        <label className="wb-quick-select">
+          <span className="sr-only">快速切换题目</span>
+          <select value={state.specId} onChange={(e) => dispatch({ type: 'select-model', specId: e.target.value })} aria-label="快速切换题目">
+            {ALL_MODEL_LIBRARY.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select>
+        </label>
+        <button className="chip-btn" type="button" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen((o) => !o)}>{sidebarOpen ? '收起侧栏' : '展开侧栏'}</button>
+        <button className="chip-btn" type="button" aria-pressed={fullscreen} onClick={() => setFullscreen((f) => !f)}>{fullscreen ? '退出全屏 (Esc)' : '全屏学习 (F)'}</button>
+        <button className="chip-btn" type="button" onClick={() => setShowOnboard(true)}>使用引导</button>
+        <span className="wb-quick-hint">空格 播放/暂停 · F 全屏 · Esc 退出</span>
+      </div>
+      {showOnboard && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="初次使用引导">
+          <div className="about-dialog-panel onboard-panel">
+            <h3>三步开始学习</h3>
+            <ol className="onboard-list">
+              <li><b>选例题</b>：左侧模型库或顶部快速切换，选择一道题。</li>
+              <li><b>看推导</b>：中间三维旋转观察，右侧三视图由同一几何源生成；底部逐笔动画按教学顺序演示。</li>
+              <li><b>自己画</b>：进入“绘图练习”自绘第三视图，提交后获得六类可解释纠错。</li>
+            </ol>
+            <div className="modal-actions">
+              <button className="primary-btn" type="button" onClick={dismissOnboard}>开始学习</button>
+              <button className="ghost-btn" type="button" onClick={dismissOnboard}>跳过</button>
+            </div>
+          </div>
+        </div>
+      )}
+      <div className={`wb-layout${sidebarOpen ? '' : ' sidebar-collapsed'}`}>
         {/* ---------- 左：题目与操作 ---------- */}
         <aside className="wb-left">
           <nav className="tabs" role="tablist" aria-label="工作台侧栏">

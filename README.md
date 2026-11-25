@@ -81,6 +81,7 @@ node scripts/make-fixtures.mjs  # 生成识别测试图（扫描/手机/超范�
 node scripts/verify09.mjs  # 上传识别校正端到端实测（12 项）
 node scripts/verify10.mjs  # 教学助手与回退实测（10 项）
 node scripts/verify11.mjs  # 绘图练习与纠错实测（12 项，含物理鼠标）
+node scripts/verify12.mjs  # 视觉/可访问性/UX 实测（14 项）
 ```
 
 ## 项目记录
@@ -94,6 +95,7 @@ node scripts/verify11.mjs  # 绘图练习与纠错实测（12 项，含物理鼠
 - [RECOGNITION.md](./RECOGNITION.md) — 上传识别校正：Cloud Agents 核查/确定性 CV/交互流程/真实图片结果/局限
 - [TUTOR.md](./TUTOR.md) — 教学助手：Cloud Agents 核查与用户决策/八类上下文能力/只读约束/回退机制
 - [PRACTICE.md](./PRACTICE.md) — 绘图练习：画布工具/标准化/六类判题/公开评分/多解边界/四模式/本机进度
+- [DESIGN.md](./DESIGN.md) — 设计系统：令牌/iOS 组件/高对比画布/可访问性/微交互/UX
 - [PHASE01_PLAN.md](./PHASE01_PLAN.md) — 阶段01 需求分析、平台能力实测、技术路线、数据结构、验收标准、六天计划
 - [PROJECT_STATE.md](./PROJECT_STATE.md) — 阶段状态、已验证项、限制、下一阶段建议
 - [CHANGELOG.md](./CHANGELOG.md) — 版本变更

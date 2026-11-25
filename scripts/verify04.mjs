@@ -31,6 +31,7 @@ page.on('console', (m) => {
 page.on('pageerror', (e) => consoleErrors.push(String(e)));
 
 await page.goto(URL, { waitUntil: 'networkidle0', timeout: 60000 });
+await page.evaluate(() => { const b = [...document.querySelectorAll('.onboard-panel button')].find((x) => x.textContent === '开始学习'); if (b) b.click(); });
 await page.waitForFunction(() => !!window.__GM_VIEWER__ && !!document.querySelector('.viewer3d canvas'), { timeout: 30000 });
 await sleep(600);
 

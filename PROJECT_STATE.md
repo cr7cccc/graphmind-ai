@@ -1,35 +1,58 @@
 # PROJECT_STATE — GraphMind AI
 
-## 当前阶段：阶段11（交互式绘图练习与智能纠错）— 已完成并验证
+## 当前阶段：阶段12（比赛级 UI/UX 视觉升级）— 已完成并验证
 
-站点：`GraphMind AI 智绘`（Qoder Sites；0.11.0 已发布，0.12.0 待本阶段发布）
-版本：0.12.0
-检查点：git 提交 `phase-11`
-练习文档：[PRACTICE.md](./PRACTICE.md) · 助手：[TUTOR.md](./TUTOR.md) · 题库：[PROBLEMS.md](./PROBLEMS.md)
-实测脚本：verify04..verify11
+站点：`GraphMind AI 智绘`（Qoder Sites；0.12.0 已发布，0.13.0 待本阶段发布）
+版本：0.13.0
+检查点：git 提交 `phase-12`
+设计文档：[DESIGN.md](./DESIGN.md) · 练习：[PRACTICE.md](./PRACTICE.md) · 助手：[TUTOR.md](./TUTOR.md)
+实测脚本：verify04..verify12
 
-## 已完成（阶段11 增量）
+## 已完成（阶段12 增量）
+
+- iOS 设计语言 × 工程软件：设计令牌/分段控件/发丝卡片/克制微交互/ reduced-motion。
+- 高对比工程画布（恒白纸墨线，主题无关）。
+- 首页简洁首屏+标语+立即体验+典型案例；工作台快捷栏/折叠侧栏/全屏学习/首访引导/空载错状态。
+- 可访问性：跳过链接/landmark/焦点环/对比度≥4.5/清晰按钮名称。
+- 零算法改动；123 单元 + verify04–11 全回归 + verify12 14/14。
+
+## 已验证（真实运行）
+
+- 对比度 15.39/5.42/16.07；深色画布白纸墨线；焦点环；折叠侧栏；全屏/Esc；空格播放暂停；引导持久；控制台无错误。
+
+## 已知限制（如实记录）
+
+1. iOS 为借鉴非像素复刻；无页面转场动画（克制）。
+2. 阶段10 遗留：云端 AI 待授权（用户决策仅离线）。
+
+## 下一阶段建议
+
+- 云端 AI 授权开通；跨设备同步（需账号）；解析圆弧/剖视图；真机 iOS 触控复核。
+
+## 阶段11 存档摘要
+
+### 阶段11 已完成
 
 - 真实二维绘图画布：直线/端点吸附/网格吸附/水平垂直约束/三线型/橡皮/撤销重做清空；CTM 逆映射。
 - normalize2d 标准化 + PracticeJudge 六类确定性判题 + 公开评分依据 + 多解判断边界。
 - 四模式：自主练习/分步提示/答案对照/错题记录；反馈颜色线型+三维联动；本机进度不跨设备。
 - 测试 6 项 + 浏览器 12 项（含物理鼠标）；全量 123/123。
 
-## 已验证（真实运行）
+### 阶段11 验证
 
 - 完全正确100/部分/缺线/多余/线型/位置/轻微偏差容差内/重复笔不影响；投影对应错误；多解边界提示；撤销重做/橡皮/四模式/错题回顾。
 
-## 已知限制（如实记录）
+### 阶段11 限制
 
 1. 教学容差 1.5mm/位置 6mm；曲线答案不支持；多解集合外仅提示边界。
 2. 进度仅本机 localStorage，不跨设备同步。
 3. 阶段10 遗留：云端 AI 待授权（用户决策仅离线）。
 
-## 下一阶段建议（阶段12 候选）
+### 阶段11 后续建议（已由阶段12 落实视觉部分）
 
 - 云端 AI 授权开通；识别候选自动去重吸附；解析圆弧/剖视图；跨设备同步（需账号体系）。
 
-## 阶段10 存档摘要
+### 阶段10 存档摘要
 
 ### 阶段10 已完成
 
@@ -244,5 +267,5 @@
 
 - 源码在本目录；`npm ci && npm run build` 重建 dist；`npm test` 66 项；`node scripts/verify04.mjs` 浏览器交互实测（需 dev server）。
 - 站点身份与发布数据在 `.GraphMind AI 智绘.qoder.site`（由 Sites 工具维护，勿手改）。
-- 历史检查点见 git log（phase-1-core → phase-01 → phase-02 → phase-03 → phase-04 → phase-05 → phase-06 → phase-07 → phase-08 → phase-09 → phase-10 → phase-11）。
+- 历史检查点见 git log（phase-1-core → phase-01 → phase-02 → phase-03 → phase-04 → phase-05 → phase-06 → phase-07 → phase-08 → phase-09 → phase-10 → phase-11 → phase-12）。
 - 发布重试：Sites 连接器恢复后，对既有 projectId `01a20cf9-9bc0-744b-af26-33c5412965f7` 以新 actionId、webDirectory=dist、spa=true 执行 prepare → publish → 验证 published:true。

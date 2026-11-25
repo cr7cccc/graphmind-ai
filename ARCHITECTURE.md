@@ -176,3 +176,7 @@ TutorContext 只读聚合 Drawing2D/DraftPlan/用户状态/求解判定；TutorE
 ## 十六、阶段11 增补：绘图练习与纠错（normalize2d + PracticeJudge + PracticePage）
 
 学生线段经 normalize2d 标准化后由 PracticeJudge 与允许答案集合（标准+多解候选）做确定性六类比对，评分依据公开；多解未穷尽提示判断边界。PracticePage 提供真实画布与四模式，反馈与三维联动，进度本机。详见 PRACTICE.md。
+
+## 十七、阶段12 增补：视觉层（styles.css 覆盖层 + UX 外壳）
+
+仅追加设计令牌覆盖与新增 UX 类（wb-quickbar/折叠侧栏/全屏/引导/案例/焦点环），不改动功能选择器与算法模块；画布恒白纸墨色保证主题无关辨认。详见 DESIGN.md。

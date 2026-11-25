@@ -5,6 +5,7 @@
 import { Link } from 'react-router-dom';
 import { ALL_MODEL_LIBRARY } from '../../core/library';
 import { PROBLEMS } from '../../engines/ProblemLibrary';
+import { BANK } from '../../engines/ProblemBank';
 import { storage } from '../../engines/StorageService';
 
 const PAIN_POINTS = [
@@ -48,20 +49,19 @@ export function HomePage() {
     <div className="page home-page">
       <section className="hero">
         <div className="hero-text">
-          <h2>把工程图学从"凭空想象"变成"看得见的推导"</h2>
-          <p>
-            GraphMind AI 智绘以<b>统一几何数据源</b>为核心：三维模型、标准三视图（第一角投影 · GB）、
-            逐笔绘图动画与练习答案全部由同一几何内核生成，数学正确、可验证、可回溯。
-          </p>
+          <p className="hero-brand">GraphMind AI · 智绘</p>
+          <h2>让每一条线，都有迹可循。</h2>
+          <p className="hero-sub">统一几何内核驱动的工程图学交互学习平台：三维模型、GB 三视图、逐笔动画与智能判题同源、可验证。</p>
           <div className="hero-actions">
-            <Link className="primary-btn" to="/workbench">进入工作台</Link>
+            <Link className="primary-btn" to="/practice">立即体验</Link>
+            <Link className="ghost-btn" to="/workbench">进入工作台</Link>
             <Link className="ghost-btn" to="/problems">交互题库</Link>
           </div>
           <div className="hero-stats">
             <span><b>{ALL_MODEL_LIBRARY.length}</b> 教学模型</span>
             <span><b>{PROBLEMS.length}</b> 例题</span>
             <span><b>7</b> 项几何自检</span>
-            <span><b>25+</b> 单元测试</span>
+            <span><b>123</b> 项单元测试</span>
             {score.total > 0 && <span><b>{Math.round((score.correct / score.total) * 100)}%</b> 本机正确率</span>}
           </div>
         </div>
@@ -78,6 +78,20 @@ export function HomePage() {
             <path d="M118 120h60M148 90v60" className="hero-stroke thin-dash" fill="none" />
             <circle cx="40" cy="120" r="9" fill="var(--pen)" opacity="0.85" />
           </svg>
+        </div>
+      </section>
+
+      <section className="home-section">
+        <h3>典型案例</h3>
+        <div className="case-grid">
+          {BANK.slice(0, 3).map((c) => (
+            <article className="case-card card" key={c.id}>
+              <span className={`tier-badge t${c.difficulty}`}>{c.tier}</span>
+              <h4>{c.name}</h4>
+              <p>{c.dims}</p>
+              <Link className="text-link" to="/practice">去画第三视图 →</Link>
+            </article>
+          ))}
         </div>
       </section>
 
