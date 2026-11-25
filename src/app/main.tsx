@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import '../styles.css';
 import { App } from './App';
+import { geometryCacheStats, clearGeometryCache } from '../engines/GeometryEngine';
 import { StoreProvider, ToastProvider } from './store';
 
 const rootEl = document.getElementById('root');
@@ -23,3 +24,11 @@ createRoot(rootEl).render(
     </BrowserRouter>
   </StrictMode>,
 );
+
+// 几何缓存计数：无敏感数据、只读，生产构建亦保留，供跨页复用验收（见 PERFORMANCE.md）
+(window as unknown as { __GM_CACHE__?: () => unknown }).__GM_CACHE__ = () => geometryCacheStats();
+
+// 仅开发环境的性能测量钩子（生产构建不含）
+if (import.meta.env.DEV) {
+  (window as unknown as { __GM_PERF__?: unknown }).__GM_PERF__ = { geometryCacheStats, clearGeometryCache };
+}

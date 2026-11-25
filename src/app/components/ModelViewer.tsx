@@ -4,7 +4,7 @@
  * 显示模式（实体/线框/透明）、透视/正交相机、网格/坐标轴、面/棱边拾取回调、
  * 3D-2D 联动高亮。WebGL 不可用或上下文丢失时真实降级：明确提示 + 二维学习入口。
  */
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Viewer3D, type CameraMode, type DisplayMode, type PickResult } from '../../ui/viewer3d';
 import type { SolidMesh, Vec3 } from '../../engines/spec';
 
@@ -25,7 +25,7 @@ interface Props {
   onUse2D?: () => void;
 }
 
-export function ModelViewer({
+function ModelViewerImpl({
   mesh,
   preserveView,
   displayMode,
@@ -122,3 +122,6 @@ export function ModelViewer({
     </div>
   );
 }
+
+export const ModelViewer = memo(ModelViewerImpl);
+export default ModelViewer;

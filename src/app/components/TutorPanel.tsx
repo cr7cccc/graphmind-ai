@@ -5,7 +5,7 @@
  * 不伪造 AI 成功：云端答案仅在代理返回 ok 且含 text 时采用。
  * 提供推荐问题、对话历史、加载、取消、错误重试、清空。
  */
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { answerTutor, recommendedQuestions, type TutorContext } from '../../engines/TutorEngine';
 
 interface Msg {
@@ -15,7 +15,7 @@ interface Msg {
   error?: boolean;
 }
 
-export function TutorPanel({ ctx }: { ctx: TutorContext | null }) {
+function TutorPanelImpl({ ctx }: { ctx: TutorContext | null }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
@@ -161,3 +161,5 @@ export function TutorPanel({ ctx }: { ctx: TutorContext | null }) {
     </section>
   );
 }
+
+export const TutorPanel = memo(TutorPanelImpl);

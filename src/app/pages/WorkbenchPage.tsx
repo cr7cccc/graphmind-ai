@@ -4,7 +4,7 @@
  * 数据流：store（统一几何源 bundle）→ ModelViewer / DrawingPanel / StepsBar 单向同步；
  * 播放控制经共享 DrawingView 实例下发；笔画联动经 onActive/onHover 回传 store 派生高亮。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {lazy, Suspense,  useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ALL_MODEL_LIBRARY, GENERAL_NOTES } from '../../core/library';
 import { runSelfTest } from '../../core/selftest';
@@ -15,12 +15,12 @@ import { storage } from '../../engines/StorageService';
 import type { Stroke2D, Vec3, ViewId } from '../../engines/spec';
 import { Viewer3D, type CameraMode, type DisplayMode, type PickResult } from '../../ui/viewer3d';
 import type { DrawingView } from '../../ui/drawing2d';
-import { ModelViewer } from '../components/ModelViewer';
+const ModelViewer = lazy(() => import('../components/ModelViewer'));
 import { DrawingPanel } from '../components/DrawingPanel';
 import { StepsBar } from '../components/StepsBar';
 import { DraftPlayer } from '../components/DraftPlayer';
 import { TutorPanel } from '../components/TutorPanel';
-import { buildDraftPlan } from '../../core/draftplan';
+import { buildDraftPlan, type DraftPlan } from '../../core/draftplan';
 import type { TutorContext } from '../../engines/TutorEngine';
 import type { DraftStep } from '../../core/draftplan';
 import { useStore, useToast } from '../store';
@@ -47,6 +47,7 @@ export function WorkbenchPage() {
   const [pickInfo, setPickInfo] = useState<PickResult | null>(null);
   const [draftTarget, setDraftTarget] = useState<ViewId>('left');
   const [demoAuto, setDemoAuto] = useState(false);
+  const [mobilePane, setMobilePane] = useState<'3d' | '2d' | 'teach' | 'practice'>('3d');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
   const [showOnboard, setShowOnboard] = useState(() => { try { return localStorage.getItem('gm-onboarded') !== '1'; } catch { return false; } });
@@ -112,6 +113,11 @@ export function WorkbenchPage() {
     drawViewRef.current?.setLinkedStroke(draftStep?.strokeId ?? null);
   }, [draftStep, bundle]);
 
+  const draftPlan: DraftPlan | null = useMemo(
+    () => (bundle ? buildDraftPlan(bundle.drawing, draftTarget) : null),
+    [bundle, draftTarget],
+  );
+
   const tutorCtx: TutorContext | null = useMemo(() => {
     if (!bundle) return null;
     return {
@@ -121,14 +127,14 @@ export function WorkbenchPage() {
       drawing: bundle.drawing,
       targetView: draftTarget,
       knownViews: (['front', 'top', 'left'] as ViewId[]).filter((v) => v !== draftTarget),
-      plan: buildDraftPlan(bundle.drawing, draftTarget),
+      plan: draftPlan,
       currentStepIndex: draftStep ? draftStep.index - 1 : null,
       selectedStrokeId: hoverStroke?.id ?? activeStroke?.id ?? null,
       quizWrongLabels: [],
       solver: solveResult ? { status: solveResult.status, message: solveResult.message, candidates: solveResult.candidates.map((c, i) => ({ id: `c${i}`, family: c.family })) } : null,
       progress: { seen: false, solved: false },
     };
-  }, [bundle, spec, state.params, draftTarget, draftStep, hoverStroke, activeStroke, solveResult]);
+  }, [bundle, spec, state.params, draftTarget, draftPlan, draftStep, hoverStroke, activeStroke, solveResult]);
 
   const onSeekStep = useCallback((i: number) => {
     const idx = stepFirstIndex[i];
@@ -220,7 +226,14 @@ export function WorkbenchPage() {
   };
 
   return (
-    <div className={`page workbench-page${fullscreen ? ' fullscreen-mode' : ''}`}>
+    <div className={`page workbench-page${fullscreen ? ' fullscreen-mode' : ''}`} data-pane={mobilePane}>
+      <div className="wb-panes" role="group" aria-label="移动端面板切换">
+        {([['3d', '三维'], ['2d', '二维'], ['teach', '教学'], ['practice', '练习']] as const).map(([k, label]) => (
+          <button key={k} className={`seg-btn${mobilePane === k ? ' on' : ''}`} type="button" aria-pressed={mobilePane === k} onClick={() => setMobilePane(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="wb-quickbar">
         <label className="wb-quick-select">
           <span className="sr-only">快速切换题目</span>
@@ -455,6 +468,7 @@ export function WorkbenchPage() {
               旋转
             </button>
           </div>
+          <Suspense fallback={<div className="viewer3d viewer-placeholder" role="status">正在加载三维引擎…</div>}>
           <ModelViewer
             mesh={bundle?.mesh ?? null}
             preserveView={preserveView}
@@ -468,6 +482,7 @@ export function WorkbenchPage() {
             onPick={setPickInfo}
             onUse2D={() => drawingCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
           />
+          </Suspense>
           {pickInfo && (
             <div className="pick-info" role="status">
               <span className={`pick-kind ${pickInfo.kind}`}>{pickInfo.kind === 'face' ? '选中面' : '选中棱边'}</span>
@@ -566,6 +581,7 @@ export function WorkbenchPage() {
           onTargetView={setDraftTarget}
           onActiveStep={setDraftStep}
           autoPlay={demoAuto}
+          plan={draftPlan}
         />
       </section>
 

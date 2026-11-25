@@ -66,6 +66,9 @@ export interface SolverInput {
   budget?: SolverBudget;
   /** 仅轮廓模式：已知视图未提供虚线时，只比对可见线（多解教学案例） */
   silhouetteOnly?: boolean;
+  /** 阶段13：长任务进度回调与取消令牌（返回 false 立即停止） */
+  onProgress?: (searched: number) => void;
+  shouldContinue?: () => boolean;
 }
 
 export interface SolvedCandidate {
@@ -427,7 +430,12 @@ export function solveThirdView(input: SolverInput): SolverOutcome {
   const seenSolid = new Map<string, number>();
   let searched = 0;
   let budgetExhausted = false;
-  const outOfBudget = (): boolean => searched >= maxCandidates || Date.now() - t0 > maxMs;
+  let cancelled = false;
+  const outOfBudget = (): boolean => {
+    if (input.shouldContinue && !input.shouldContinue()) { cancelled = true; return true; }
+    if (searched % 8 === 0) input.onProgress?.(searched);
+    return searched >= maxCandidates || Date.now() - t0 > maxMs;
+  };
 
   const tryCandidate = (
     kind: 'hull' | 'parametric',
@@ -520,6 +528,9 @@ export function solveThirdView(input: SolverInput): SolverOutcome {
   const scopeNote = exhausted
     ? '搜索空间（视觉壳 + 受支持规格形状参数格）已穷尽。'
     : `搜索未穷尽（已评估 ${searched} 个候选，预算 ${maxCandidates} 次 / ${maxMs} ms）：结论仅在已搜索范围内成立，不构成唯一性证明。`;
+  if (cancelled) {
+    return { ...base, status: 'timeout', candidates: [], message: `求解已取消（已评估 ${searched} 个候选）。可缩小网格步长范围或放宽特征约束后重试。`, searched, budgetExhausted: false, exhausted: false, elapsedMs: Date.now() - t0, hullCells, bbox };
+  }
   if (candidates.length === 0) {
     if (budgetExhausted) {
       return { ...base, status: 'timeout', candidates: [], message: `搜索超时/超预算，未找到通过重投影验证的候选。${scopeNote}`, searched, budgetExhausted, exhausted, elapsedMs, hullCells, bbox };

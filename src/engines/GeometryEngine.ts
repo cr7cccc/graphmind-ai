@@ -44,8 +44,44 @@ export function build(spec: SolidSpec, params: Record<string, number>): BuildRes
   return { mesh, operations };
 }
 
-/** 完整重建：网格 + 三视图一次到位（供 store / Reconstruction 复用） */
+const CACHE_MAX = 12;
+const bundleCache = new Map<string, GeometryBundle>();
+const cacheStats = { hits: 0, misses: 0 };
+
+/** 阶段13：几何结果缓存键（规格 + 参数稳定序列化） */
+function cacheKey(specId: string, params: Record<string, number>): string {
+  return specId + '|' + Object.keys(params).sort().map((k) => `${k}=${params[k]}`).join(',');
+}
+
+/** 缓存命中统计（性能实测用） */
+export function geometryCacheStats(): { hits: number; misses: number; size: number } {
+  return { ...cacheStats, size: bundleCache.size };
+}
+
+export function clearGeometryCache(): void {
+  bundleCache.clear();
+  cacheStats.hits = 0;
+  cacheStats.misses = 0;
+}
+
+/** 完整重建：网格 + 三视图一次到位（带 LRU 结果缓存，避免同参数重复计算） */
 export function buildBundle(spec: SolidSpec, params: Record<string, number>): GeometryBundle {
+  const key = cacheKey(spec.id, params);
+  const cached = bundleCache.get(key);
+  if (cached) {
+    cacheStats.hits++;
+    bundleCache.delete(key);
+    bundleCache.set(key, cached);
+    return cached;
+  }
+  cacheStats.misses++;
+  const built = buildBundleUncached(spec, params);
+  bundleCache.set(key, built);
+  if (bundleCache.size > CACHE_MAX) bundleCache.delete(bundleCache.keys().next().value as string);
+  return built;
+}
+
+function buildBundleUncached(spec: SolidSpec, params: Record<string, number>): GeometryBundle {
   const { mesh } = build(spec, params);
   return {
     specId: spec.id,

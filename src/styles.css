@@ -1402,3 +1402,44 @@ body[data-gm-fullscreen="1"] .topbar, body[data-gm-fullscreen="1"] .footer { dis
 .solver-known figcaption { padding-top: 7px; }
 .solver-controls .primary-btn, .rec-side .primary-btn { min-height: 46px; margin-top: 6px; border-radius: 12px; font-size: 15px; }
 .panel-hint { line-height: 1.65; margin: 2px 0 0; }
+
+/* ============================================================
+   阶段13：跨设备适配（移动端面板切换 / 安全区域 / 触控）
+   ============================================================ */
+.wb-panes { display: none; }
+
+@supports (padding: max(0px)) {
+  .topbar { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); padding-top: env(safe-area-inset-top); }
+  .page { padding-left: max(clamp(20px, 4vw, 44px), env(safe-area-inset-left)); padding-right: max(clamp(20px, 4vw, 44px), env(safe-area-inset-right)); }
+  .wb-bottom, .steps-bar, .draft-controls, .practice-tools, .rec-toolbar { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  .footer { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 860px) {
+  .wb-panes { display: inline-flex; gap: 2px; padding: 2px; background: color-mix(in srgb, var(--site-fg) 6%, transparent); border-radius: 9px; margin-bottom: 10px; }
+  .wb-panes .seg-btn { padding: 8px 14px; min-height: 40px; }
+  .wb-layout { display: block; }
+  .wb-left, .viewer-card, .drawing-card, .wb-bottom, .draft-card, .tutor-panel { margin-bottom: 12px; }
+  .workbench-page[data-pane="3d"] :is(.drawing-card, .wb-bottom, .draft-card, .tutor-panel),
+  .workbench-page[data-pane="2d"] :is(.viewer-card, .wb-bottom, .draft-card, .tutor-panel),
+  .workbench-page[data-pane="teach"] :is(.viewer-card, .drawing-card, .tutor-panel),
+  .workbench-page[data-pane="practice"] :is(.viewer-card, .drawing-card, .wb-bottom, .draft-card) { display: none; }
+  .wb-layout.sidebar-collapsed { display: block; }
+  .wb-quick-hint { display: none; }
+  .viewer-card .viewer3d { height: clamp(280px, 46vh, 420px); }
+  .drawing-card .drawing2d { min-height: 300px; }
+  .draft-body { grid-template-columns: 1fr; }
+  .draft-canvas { height: 300px; }
+  .practice-body { grid-template-columns: 1fr; }
+  .practice-canvas { max-height: 52vh; }
+  .bank-detail-body, .solver-layout, .rec-body { grid-template-columns: 1fr; }
+  /* 触控目标 ≥44px */
+  .chip-btn, .seg-btn, .ghost-btn.small, .tab { min-height: 44px; }
+  .chip-btn, .seg-btn { padding: 10px 14px; }
+  .draft-step { padding: 10px 12px; }
+  .quiz-opt { min-height: 120px; }
+  /* 横向：允许更高画布 */
+  @media (orientation: landscape) {
+    .viewer-card .viewer3d { height: 62vh; }
+  }
+}

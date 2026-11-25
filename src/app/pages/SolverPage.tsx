@@ -5,12 +5,13 @@
  * 仅展示通过验证的候选；多解显式列出并允许补充尺寸/特征约束缩小范围；
  * 未穷尽时明确“结论仅在已搜索范围内成立”。
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ALL_MODEL_LIBRARY, defaultParams } from '../../core/library';
 import { buildBundle } from '../../engines/GeometryEngine';
 import { extractView } from '../../core/exercise';
-import { COMBO_META, solveThirdView, type SolverOutcome, type ViewCombo } from '../../engines/ThirdViewSolver';
+import { COMBO_META, type SolverOutcome, type ViewCombo } from '../../engines/ThirdViewSolver';
+import { runSolver, SOLVER_CANCELLED, type SolverHandle } from '../solverRunner';
 import type { ViewId } from '../../core/types';
 import { MiniView } from '../components/MiniView';
 import { useStore, useToast } from '../store';
@@ -43,6 +44,11 @@ export function SolverPage() {
   const [maxMs, setMaxMs] = useState(1500);
   const [outcome, setOutcome] = useState<SolverOutcome | null>(null);
   const [running, setRunning] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [cancelNote, setCancelNote] = useState('');
+  const progressRef = useRef(0);
+  const handleRef = useRef<SolverHandle | null>(null);
+  useEffect(() => () => handleRef.current?.cancel(), []);
 
   const source = ALL_MODEL_LIBRARY.find((s) => s.id === sourceId) ?? ALL_MODEL_LIBRARY[0];
   const sourceDrawing = useMemo(() => {
@@ -62,10 +68,13 @@ export function SolverPage() {
       return;
     }
     setRunning(true);
-    // 让 spinner 有机会渲染后再同步求解
-    window.setTimeout(() => {
-      const num = (s: string): number | undefined => (s.trim() === '' ? undefined : Number(s));
-      const res = solveThirdView({
+    setProgress(0);
+    progressRef.current = 0;
+    setCancelNote('');
+    const num = (s: string): number | undefined => (s.trim() === '' ? undefined : Number(s));
+    handleRef.current?.cancel();
+    const handle = runSolver(
+      {
         combo,
         views: {
           [known[0]]: { graphic: extractView(sourceDrawing, known[0]), mm: true },
@@ -77,10 +86,23 @@ export function SolverPage() {
           allowCurved, requireSlot: reqSlot, requireHole: reqHole, requireStep: reqStep,
         },
         budget: { maxCandidates: maxCand, maxMs },
-      });
-      setOutcome(res);
+      },
+      (n) => {
+        progressRef.current = n;
+        setProgress(n);
+      },
+    );
+    handleRef.current = handle;
+    void handle.promise.then((res) => {
+      handleRef.current = null;
       setRunning(false);
-    }, 30);
+      if (res === SOLVER_CANCELLED) {
+        setOutcome(null);
+        setCancelNote(`求解已取消（已评估 ${progressRef.current} 个候选）。可缩小网格步长范围或放宽特征约束后重试。`);
+        return;
+      }
+      setOutcome(res);
+    });
   };
 
   const loadCandidate = (specId: string, params: Record<string, number>) => {
@@ -148,14 +170,17 @@ export function SolverPage() {
             <label>毫秒上限<input value={maxMs} onChange={(e) => setMaxMs(Number(e.target.value) || 1)} inputMode="numeric" /></label>
           </div>
           <button className="primary-btn" type="button" onClick={run} disabled={running}>
-            {running ? '求解中…' : `求解${COMBO_META[combo].label.split('→')[1] ?? ''}`}
+            {running ? `求解中… 已评估 ${progress}` : `求解${COMBO_META[combo].label.split('→')[1] ?? ''}`}
           </button>
+          {running && (
+            <button className="chip-btn" type="button" onClick={() => handleRef.current?.cancel()}>取消求解</button>
+          )}
         </section>
 
         <section className="card solver-results">
           <h3 className="panel-title">求解结果</h3>
-          {!outcome && !running && <p className="empty-state">选择组合与来源后点击求解。搜索空间 = 视觉壳 + 受支持规格在固定包围盒下的形状参数格。</p>}
-          {running && <p className="empty-state">正在建立投影约束、构造视觉壳并逐候选重投影验证…</p>}
+          {!outcome && !running && <p className="empty-state">{cancelNote || '选择组合与来源后点击求解。搜索空间 = 视觉壳 + 受支持规格在固定包围盒下的形状参数格。'}</p>}
+          {running && <p className="empty-state">正在建立投影约束、构造视觉壳并逐候选重投影验证…（{handleRef.current?.mode === 'main' ? '本环境无 Worker，已在主线程按预算求解' : '后台线程求解，页面可继续操作'}；已评估 {progress} 个候选，可随时取消）</p>}
           {outcome && (
             <>
               <div className={`solve-banner ${outcome.status}`} role="status">

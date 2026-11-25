@@ -34,7 +34,20 @@ export interface Exercise {
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** 从完整三视图中提取单个视图（局部坐标，归零） */
+const viewCache = new WeakMap<Drawing2D, Map<ViewId, ViewGraphic>>();
+
+/** 阶段13：同一 Drawing2D 的视图提取结果缓存（避免重复投影后处理） */
 export function extractView(d: Drawing2D, view: ViewId): ViewGraphic {
+  let m = viewCache.get(d);
+  if (!m) { m = new Map(); viewCache.set(d, m); }
+  const hit = m.get(view);
+  if (hit) return hit;
+  const made = extractViewUncached(d, view);
+  m.set(view, made);
+  return made;
+}
+
+function extractViewUncached(d: Drawing2D, view: ViewId): ViewGraphic {
   const off = d.views[view];
   const strokes = d.strokes
     .filter((s) => s.view === view)

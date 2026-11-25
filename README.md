@@ -51,7 +51,8 @@ React 单页应用（BrowserRouter），六个页面：
 - **几何自检**：浏览器内真实运行水密/体积/三等关系/可见轮廓/动画顺序 7 项断言。
 - **学习记录持久化**：localStorage（版本化 schema，损坏容错），无服务器上传。
 - **导出 SVG**：内联 GB 线型的独立矢量图样。
-- **响应式 + 深浅色**：适配 Windows / macOS / iPhone 主流浏览器。
+- **响应式 + 深浅色**：Windows / macOS / iPhone 主流浏览器；移动端工作台可切换三维/二维/教学/练习四面板，桌面保留多面板布局；`env(safe-area-inset)` 安全区与 ≥40px 触控目标；练习画布支持按钮缩放与双指捏合（阶段13）。
+- **性能与韧性（阶段13）**：几何结果 LRU 缓存、投影抽取记忆、路由/三维分块按需加载与空闲预热、求解移出主线程（Web Worker + 进度回报 + 即时取消 + 主线程回退）、后台页暂停动画帧、分块加载失败自动重试；核心学习功能全部本地计算，网络失败不影响题目切换与逐笔动画。实测数据与未测项见 [PERFORMANCE.md](./PERFORMANCE.md)。
 - **单元复体几何引擎（阶段03）**：整数网格占用为唯一真值，支持矩形实体并/差/开槽、内部面消除、共面合并、真实棱边、拓扑审计（χ/亏格/体积与面积双路径）与共形网格化；与解析图元内核并列、共享投影管线。任何模型变化严格同步到三视图。见 [CELL_ENGINE.md](./CELL_ENGINE.md)。
 - 未实现能力（手绘识别、AI 增强讲解、云同步）在 UI 中明确标注 `开发中`，无虚假按钮。
 
@@ -83,7 +84,21 @@ node scripts/verify10.mjs  # 教学助手与回退实测（10 项）
 node scripts/verify11.mjs  # 绘图练习与纠错实测（12 项，含物理鼠标）
 node scripts/verify12.mjs  # 视觉/可访问性/UX 实测（14 项）
 node scripts/verify13.mjs  # 首页 Hero 与工程图网格画布专项验收（16 项）
+node scripts/verify14.mjs  # 跨设备视口矩阵实测（13 项：390/横屏/768/1440 + 触控/缩放）
+npm run build && npm run preview &  # 生产包服务
+node scripts/perf14.mjs    # 生产构建性能实测（11 项：分块/传输/缓存/帧率/Worker/弱网重试）
 ```
+
+### 跨设备验收状态
+
+| 项目 | 状态 |
+| --- | --- |
+| Windows（Chromium/Edge，1440×900 桌面） | 已实测（verify04–14 + perf14） |
+| 移动视口模拟（390×844、844×390、768×1024，触控与缩放） | 已实测（verify14） |
+| 生产包传输/缓存/分块/主线程阻塞 | 已实测（perf14，本地 preview） |
+| **真机 iPhone Safari** | **未测**（本机为 Windows，无 iOS 设备）；需真机复核 PERFORMANCE.md §7 清单 |
+| **真机 macOS Safari** | **未测**；同上 |
+| Lighthouse / 慢网节流 | 未运行，不提供相关分数与耗时宣称 |
 
 ## 项目记录
 
@@ -97,6 +112,7 @@ node scripts/verify13.mjs  # 首页 Hero 与工程图网格画布专项验收（
 - [TUTOR.md](./TUTOR.md) — 教学助手：Cloud Agents 核查与用户决策/八类上下文能力/只读约束/回退机制
 - [PRACTICE.md](./PRACTICE.md) — 绘图练习：画布工具/标准化/六类判题/公开评分/多解边界/四模式/本机进度
 - [DESIGN.md](./DESIGN.md) — 设计系统：令牌/iOS 组件/高对比画布/可访问性/微交互/UX
+- [PERFORMANCE.md](./PERFORMANCE.md) — 阶段13：分块与传输实测、缓存/帧率/Worker 数据、视口矩阵、真机未测清单与限制
 - [PHASE01_PLAN.md](./PHASE01_PLAN.md) — 阶段01 需求分析、平台能力实测、技术路线、数据结构、验收标准、六天计划
 - [PROJECT_STATE.md](./PROJECT_STATE.md) — 阶段状态、已验证项、限制、下一阶段建议
 - [CHANGELOG.md](./CHANGELOG.md) — 版本变更

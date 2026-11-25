@@ -2,6 +2,7 @@
  * StepsBar — 工作台底部：教学步骤（AITutor）+ 逐笔播放控制。
  * 步骤与动画时间轴双向联动：动画进行中高亮当前步骤；点击步骤跳转到该组第一笔。
  */
+import { memo } from 'react';
 import type { TutorStep } from '../../engines/AITutor';
 
 interface Props {
@@ -23,7 +24,7 @@ interface Props {
   aiBadge?: boolean;
 }
 
-export function StepsBar(props: Props) {
+function StepsBarImpl(props: Props) {
   const { steps, activeStep, stepFirstIndex, playing, progress01, progressLabel, speed, link3d } = props;
   return (
     <div className="steps-bar" data-testid="steps-bar">
@@ -88,3 +89,6 @@ export function StepsBar(props: Props) {
     </div>
   );
 }
+
+
+export const StepsBar = memo(StepsBarImpl);

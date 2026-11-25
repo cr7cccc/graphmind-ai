@@ -4,7 +4,7 @@
  * onReady 把实例交给 WorkbenchPage，供底部步骤与播放控制条共享 —— 组件通信
  * 单向数据流 + 显式实例引用，不绕过 React 状态。
  */
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { DrawingView, type DrawOptions } from '../../ui/drawing2d';
 import type { Drawing2D, Stroke2D } from '../../engines/spec';
 
@@ -21,7 +21,7 @@ interface Props {
   onRetry?: () => void;
 }
 
-export function DrawingPanel(props: Props) {
+function DrawingPanelImpl(props: Props) {
   const { drawing, opts, loading, error, onRetry } = props;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<DrawingView | null>(null);
@@ -80,3 +80,6 @@ export function DrawingPanel(props: Props) {
     </div>
   );
 }
+
+
+export const DrawingPanel = memo(DrawingPanelImpl);

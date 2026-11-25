@@ -43,6 +43,14 @@ export class DraftView {
   private lengths = new Map<number, number>();
   private showGuides = true;
   private raf = 0;
+  private onVisibility = (): void => {
+    if (document.hidden) {
+      cancelAnimationFrame(this.raf);
+    } else if (this.engine.isPlaying) {
+      this.lastTs = performance.now();
+      this.raf = requestAnimationFrame(this.tick);
+    }
+  };
   private lastTs = 0;
   private unsubscribe: () => void = this.engine.onChange(() => this.applyProgress());
 
@@ -235,6 +243,7 @@ export class DraftView {
 
   dispose(): void {
     this.pause();
+    document.removeEventListener('visibilitychange', this.onVisibility);
     this.unsubscribe();
     this.svg?.remove();
     this.svg = null;

@@ -2,6 +2,22 @@
 
 本项目遵循阶段检查点制度，每阶段建立可恢复 git 提交。
 
+## [0.14.0] — 阶段13 跨设备适配与性能优化（2026-11-25）
+
+- 移动端：工作台 `data-pane` 四面板切换（三维/二维/教学/练习，≤860px 生效，桌面零变化）；横屏视口提升；
+  触控目标与 `env(safe-area-inset-*)` 安全区；练习画布 `＋/−/复位` 与双指捏合缩放（viewBox 0.5–6×）。
+- 性能：几何 LRU 缓存（容量 12，`window.__GM_CACHE__()` 生产只读计数，实测回到已构建题 hits+1）；
+  `extractView` WeakMap 记忆；单一 draftPlan 复用；5 个组件 memo；路由与 ModelViewer 代码分割 +
+  three/react vendor 分块 + 空闲预热 + 导航指针按下预取 + 分块失败重试一次。
+- 长任务：`ThirdViewSolver` 移入 Web Worker（`solverRunner` + `solver.worker`），进度节流回报、
+  `terminate()` 即时取消、无 Worker/克隆失败自动回退主线程并如实显示；求解页与识别页共用。实测求解期间
+  主线程 20 帧最大间隔 5ms、longtask 0 条（改造前 896ms 一次性阻塞且无法取消）。
+- 动画：`visibilitychange` 暂停 rAF（后台零帧成本）。
+- 修复真实缺陷：`App.tsx` 中 `lazy()` 在 import 前求值导致白屏（TDZ）；练习捏合缩放只记录不消费（完全无效）。
+- 验证：单元 123/123；verify04–13 全回归（23/14/9/12/12/12/10/12/14/19）；新增 verify14 13/13（390/横屏/768/1440 视口矩阵）
+  与 perf14 11/11（生产包分块、传输、缓存、帧率、Worker、弱网重试）；`tsc --noEmit` 0 错误。真机 iPhone/macOS Safari 未测，清单见 PERFORMANCE.md §7。
+- 文档：新增 [PERFORMANCE.md](./PERFORMANCE.md)。
+
 ## [0.13.3] — 求解/识别面板呼吸感（2026-11-25）
 
 - 问题：/solver 输入与约束面板分组拥挤（行距 6px、控件 32px、按钮贴边）。

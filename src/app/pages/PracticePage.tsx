@@ -5,7 +5,7 @@
  * 反馈颜色/线型区分并与三维模型对应部位联动。四模式：自主练习/分步提示/答案对照/错题记录。
  * 进度与错题仅存本机 localStorage，不跨设备同步。
  */
-import { useMemo, useRef, useState } from 'react';
+import {lazy, Suspense,  useMemo, useRef, useState } from 'react';
 import { BANK, loadProblem } from '../../engines/ProblemBank';
 import { judgePractice, type JudgeResult } from '../../engines/PracticeJudge';
 import type { RawSeg } from '../../core/normalize2d';
@@ -13,7 +13,7 @@ import type { Point2, Vec3, ViewId } from '../../core/types';
 import { storage } from '../../engines/StorageService';
 import { MiniView } from '../components/MiniView';
 import { extractView } from '../../core/exercise';
-import { ModelViewer } from '../components/ModelViewer';
+const ModelViewer = lazy(() => import('../components/ModelViewer'));
 import { buildBundle } from '../../engines/GeometryEngine';
 import { ALL_MODEL_LIBRARY } from '../../core/library';
 
@@ -53,6 +53,10 @@ export function PracticePage() {
   const [history, setHistory] = useState(() => storage.getDrawHistory());
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragStart = useRef<Point2 | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const pinch = useRef<{ d: number; z: number } | null>(null);
+  const pointers = useRef<Map<number, { x: number; y: number }>>(new Map());
   const draftRef = useRef<{ a: Point2; b: Point2 } | null>(null);
 
   const problem = BANK.find((p) => p.id === problemId)!;
@@ -114,6 +118,14 @@ export function PracticePage() {
   };
 
   const onDown = (e: React.PointerEvent) => {
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y), z: zoom };
+      dragStart.current = null;
+      draftRef.current = null;
+      return;
+    }
     const p = toMM(e);
     try { (e.target as Element).setPointerCapture(e.pointerId); } catch { /* 合成指针无 active pointer 时忽略 */ }
     if (tool === 'erase') {
@@ -133,13 +145,27 @@ export function PracticePage() {
   };
 
   const onMove = (e: React.PointerEvent) => {
+    if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size >= 2 && pinch.current) {
+      const [a, b] = [...pointers.current.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d > 8 && pinch.current.d > 8) {
+        const z = Math.min(6, Math.max(0.5, pinch.current.z * (d / pinch.current.d)));
+        setZoom(z);
+      }
+      return;
+    }
+    if (pinch.current) return;
     if (!dragStart.current) return;
-    const d = { a: dragStart.current, b: snap(toMM(e), dragStart.current) };
-    draftRef.current = d;
-    setDraft(d);
+    const dr = { a: dragStart.current, b: snap(toMM(e), dragStart.current) };
+    draftRef.current = dr;
+    setDraft(dr);
   };
 
-  const onUp = () => {
+  const onUp = (e?: React.PointerEvent) => {
+    if (e) pointers.current.delete(e.pointerId);
+    if (pointers.current.size < 2) pinch.current = null;
+    if (e && dragStart.current === null && draftRef.current === null) return;
     const d = draftRef.current;
     if (d && Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y) > 1) {
       pushSegs([...segs, { a: d.a, b: d.b, type: lineType }]);
@@ -246,15 +272,20 @@ export function PracticePage() {
               <button className="chip-btn" type="button" onClick={undo} disabled={undoStack.length === 0}>撤销</button>
               <button className="chip-btn" type="button" onClick={redo} disabled={redoStack.length === 0}>重做</button>
               <button className="chip-btn" type="button" onClick={() => pushSegs([])}>清空</button>
+              <button className="chip-btn" type="button" aria-label="放大画布" onClick={() => setZoom((z) => Math.min(6, z * 1.25))}>＋</button>
+              <button className="chip-btn" type="button" aria-label="缩小画布" onClick={() => setZoom((z) => Math.max(0.5, z / 1.25))}>−</button>
+              <button className="chip-btn" type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }}>复位视图</button>
               <button className="primary-btn small" type="button" onClick={submit} disabled={segs.length === 0}>提交判题</button>
             </div>
             <svg
               ref={svgRef}
               className="practice-canvas"
-              viewBox={`0 0 ${W} ${H}`}
+              viewBox={`${-pan.x} ${-pan.y} ${W / zoom} ${H / zoom}`}
               onPointerDown={onDown}
               onPointerMove={onMove}
               onPointerUp={onUp}
+              onPointerCancel={onUp}
+              onPointerLeave={onUp}
               aria-label="第三视图绘图画布"
             >
               <rect x={0} y={0} width={W} height={H} fill="#fff" />
@@ -315,7 +346,7 @@ export function PracticePage() {
             )}
             <div className="card">
               <h3 className="panel-title">三维联动</h3>
-              <ModelViewer mesh={bundle.mesh} preserveView displayMode="solid" cameraMode="perspective" gridVisible={false} axesVisible={false} autorotate={false} highlightPoints={highlight} />
+              <Suspense fallback={<div className="viewer3d viewer-placeholder" role="status">正在加载三维引擎…</div>}><ModelViewer mesh={bundle.mesh} preserveView displayMode="solid" cameraMode="perspective" gridVisible={false} axesVisible={false} autorotate={false} highlightPoints={highlight} /></Suspense>
             </div>
           </aside>
         </div>

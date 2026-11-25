@@ -180,3 +180,12 @@ TutorContext 只读聚合 Drawing2D/DraftPlan/用户状态/求解判定；TutorE
 ## 十七、阶段12 增补：视觉层（styles.css 覆盖层 + UX 外壳）
 
 仅追加设计令牌覆盖与新增 UX 类（wb-quickbar/折叠侧栏/全屏/引导/案例/焦点环），不改动功能选择器与算法模块；画布恒白纸墨色保证主题无关辨认。详见 DESIGN.md。
+
+## 十八、阶段13 增补：跨设备适配与性能层
+
+- **数据流不变**：统一几何源与九大引擎契约未改动，阶段13 只在表现层与调度层做优化。
+- **缓存层**：`GeometryEngine` 以 `specId|参数` 为键的 LRU（12）返回共享 bundle 引用；`core/exercise.extractView` WeakMap 记忆；`WorkbenchPage` 单一 `draftPlan` 同时供播放器与 TutorContext。
+- **调度层**：`src/app/solverRunner.ts` + `src/app/workers/solver.worker.ts` 把重投影搜索移出主线程（进度/取消/降级回退），求解页与识别页共用同一封装。
+- **加载层**：路由与 ModelViewer 代码分割、three/react vendor 分块、空闲预热工作台分块、导航指针按下预取、分块失败重试一次（`lazyRetry`）。
+- **表现层**：`<1024px` 的 `data-pane` 四面板切换（仅 CSS 隐藏非活动面板，组件树与状态不变）、`env(safe-area-inset)`、44px 触控目标、练习画布 viewBox 缩放（按钮 + 双指捏合）。
+详见 PERFORMANCE.md。

@@ -1,6 +1,45 @@
 # PROJECT_STATE — GraphMind AI
 
-## 当前阶段：阶段12 + 视觉精修（0.13.1）— 已完成并验证
+## 当前阶段：阶段13 跨设备适配与性能优化（0.14.0）— 已完成并验证
+
+站点：`GraphMind AI 智绘`（Qoder Sites；0.13.3 已发布，0.14.0 本阶段发布）
+版本：0.14.0
+检查点：git 提交 `phase-13`
+设计文档：[DESIGN.md](./DESIGN.md) · 练习：[PRACTICE.md](./PRACTICE.md) · 助手：[TUTOR.md](./TUTOR.md) · 性能：[PERFORMANCE.md](./PERFORMANCE.md)
+实测脚本：verify04..verify14 + perf14（生产包性能）
+
+## 已完成（阶段13 增量）
+
+- 移动端工作台四面板切换（三维/二维/教学/练习，≤860px；桌面多面板不变）、横屏视口、`env(safe-area-inset)` 安全区、≥40px 触控目标。
+- 练习画布缩放：`＋/−/复位` 按钮 + 双指捏合（viewBox 0.5–6×），指针表泄漏修复（cancel/leave）。
+- 性能：几何 LRU 缓存（生产只读计数）、`extractView` WeakMap、单一 draftPlan、5 组件 memo、路由/ModelViewer 代码分割 + three/react vendor 分块 + 空闲预热 + 导航预取 + 分块失败重试、后台页暂停 rAF。
+- 长任务：`ThirdViewSolver` 移入 Web Worker（进度节流回报、terminate 即时取消、无 Worker 自动主线程回退并如实显示），求解页与识别页共用。
+- 修复真实缺陷：`App.tsx` 中 `lazy()` 先于 import 求值导致整站白屏；练习捏合缩放只记录不消费。
+
+## 已验证（真实运行）
+
+- 单元 123/123；verify04 23/23、05 14/14、06 9/9、07 12/12、08 12/12、09 12/12、10 10/10、11 12/12、12 14/14、13 19/19、**14 13/13**；**perf14 11/11**；`tsc --noEmit` 0 错误。
+- 生产实测：首页传输 296 KB（5 请求）；首屏不含三维/其他页面分块，进入工作台才请求 ModelViewer(15KB)；回访 JS 再传输 1 KB（首次 285 KB）；
+  切题缓存 `{hits:0,misses:3}` → 回到首题 `{hits:1}`；求解期间主线程 20 帧最大间隔 5ms、longtask 0（改造前 896ms 一次性阻塞）；
+  取消求解即时中止；分块首请求被中断后重试成功渲染；GPU geometries 17 / textures 0 无累积。
+- 视口矩阵：390×844 与 844×390 无横向溢出（sw=cw），390 竖向三维视口 388px、横屏 242px；768 题库 2 列；1440 保留 3 列多面板。
+
+## 已知限制（如实记录）
+
+1. **真机 iPhone Safari / macOS Safari 未测**（本机 Windows，无 iOS 设备与 Safari 内核）；复核清单见 PERFORMANCE.md §7。
+2. 帧率与加载数值来自 headless + SwiftShader + 本地 preview，只作相对比较；未运行 Lighthouse 与慢网节流，不提供此类分数。
+3. three.js/three-mesh-bvh 仍在首屏共享分块（几何内核直接依赖 `BufferGeometry/Ray`/BVH）；Worker 分块自带引擎副本（66 KB gzip，仅首次求解下载）。
+4. 阶段10 遗留：云端 AI 待授权（用户决策仅离线）；进度仍仅本机 localStorage。
+
+## 下一阶段建议
+
+- 用真机 iPhone/Mac 执行 PERFORMANCE.md §7 清单并回填实测数据；公网 CDN 首访耗时另测。
+- 若需再降首屏：把纯逻辑引擎抽为共享 chunk（避免 Worker 副本），或将内核向量/射线层去 three 化。
+- 云端 AI 授权开通；跨设备同步（需账号）；解析圆弧/剖视图；识别候选自动去重吸附。
+
+## 阶段12 存档摘要
+
+## 上一阶段：阶段12 + 视觉精修（0.13.1）— 已完成并验证
 
 站点：`GraphMind AI 智绘`（Qoder Sites；0.12.0 已发布，0.13.0 待本阶段发布）
 版本：0.13.3
@@ -265,7 +304,7 @@
 
 ## 恢复指引
 
-- 源码在本目录；`npm ci && npm run build` 重建 dist；`npm test` 66 项；`node scripts/verify04.mjs` 浏览器交互实测（需 dev server）。
+- 源码在本目录；`npm ci && npm run build` 重建 dist；`npm test` 123 项；`node scripts/verify14.mjs` 跨设备视口实测、`npm run preview` 后 `node scripts/perf14.mjs` 生产性能实测（均需相应服务器）。
 - 站点身份与发布数据在 `.GraphMind AI 智绘.qoder.site`（由 Sites 工具维护，勿手改）。
-- 历史检查点见 git log（phase-1-core → phase-01 → phase-02 → phase-03 → phase-04 → phase-05 → phase-06 → phase-07 → phase-08 → phase-09 → phase-10 → phase-11 → phase-12）。
+- 历史检查点见 git log（phase-1-core → phase-01 → … → phase-11 → phase-12 → phase-13）。
 - 发布重试：Sites 连接器恢复后，对既有 projectId `01a20cf9-9bc0-744b-af26-33c5412965f7` 以新 actionId、webDirectory=dist、spa=true 执行 prepare → publish → 验证 published:true。

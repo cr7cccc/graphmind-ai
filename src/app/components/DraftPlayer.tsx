@@ -3,9 +3,9 @@
  * 控制：播放/暂停/上一步/下一步/重新播放/拖动进度/0.5–2×速/当前步骤高亮/辅助线开关。
  * 每一步展示零基础中文解释；当前步骤与三维棱边、已知视图参考线联动（经 onActiveStep 上报）。
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { Drawing2D, ViewId } from '../../core/types';
-import { buildDraftPlan, PHASE_LABEL, type DraftStep } from '../../core/draftplan';
+import { buildDraftPlan, PHASE_LABEL, type DraftPlan, type DraftStep } from '../../core/draftplan';
 import { DraftView } from '../../ui/draftview';
 
 const SPEEDS = [0.5, 0.75, 1, 1.5, 2];
@@ -16,9 +16,11 @@ interface Props {
   onTargetView: (v: ViewId) => void;
   onActiveStep: (s: DraftStep | null) => void;
   autoPlay?: boolean;
+  /** 阶段13：外部传入已计算的绘图计划，避免同一 drawing 重复构建 */
+  plan?: DraftPlan | null;
 }
 
-export function DraftPlayer({ drawing, targetView, onTargetView, onActiveStep, autoPlay }: Props) {
+function DraftPlayerImpl({ drawing, targetView, onTargetView, onActiveStep, autoPlay, plan: planProp }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<DraftView | null>(null);
   const cbRef = useRef(onActiveStep);
@@ -30,7 +32,7 @@ export function DraftPlayer({ drawing, targetView, onTargetView, onActiveStep, a
   const [current, setCurrent] = useState<number>(-1);
   const scrubbing = useRef(false);
 
-  const plan = useMemo(() => (drawing ? buildDraftPlan(drawing, targetView) : null), [drawing, targetView]);
+  const plan = useMemo(() => planProp ?? (drawing ? buildDraftPlan(drawing, targetView) : null), [planProp, drawing, targetView]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -139,3 +141,5 @@ export function DraftPlayer({ drawing, targetView, onTargetView, onActiveStep, a
     </div>
   );
 }
+
+export const DraftPlayer = memo(DraftPlayerImpl);

@@ -2,16 +2,53 @@
  * App — 路由与全局布局（顶栏导航 / 页脚 / 关于对话框）。
  * 页面：首页 / 工作台 / 交互题库 / 学习记录 / 帮助。
  */
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { HomePage } from './pages/HomePage';
-import { WorkbenchPage } from './pages/WorkbenchPage';
 import { ProblemsPage } from './pages/ProblemsPage';
-import { RecordsPage } from './pages/RecordsPage';
-import { HelpPage } from './pages/HelpPage';
-import { SolverPage } from './pages/SolverPage';
-import { RecognizePage } from './pages/RecognizePage';
-import { PracticePage } from './pages/PracticePage';
+
+/**
+ * 页面分块按需加载 + 失败重试一次（400ms 后）。
+ * 弱网/瞬时失败时不再因单次分块请求失败而整页不可用；仍失败则交给 ErrorBoundary 显示真实错误。
+ */
+function lazyRetry(name: string, f: () => Promise<{ default: ComponentType }>) {
+  return lazy(async () => {
+    try {
+      return await f();
+    } catch (e) {
+      await new Promise((r) => setTimeout(r, 400));
+      try {
+        return await f();
+      } catch {
+        throw new Error(`页面分块「${name}」加载失败（已重试 1 次），请检查网络后点击重试`);
+      }
+    }
+  });
+}
+
+const importWorkbench = () => import('./pages/WorkbenchPage').then((m) => ({ default: m.WorkbenchPage }));
+const importRecords = () => import('./pages/RecordsPage').then((m) => ({ default: m.RecordsPage }));
+const importHelp = () => import('./pages/HelpPage').then((m) => ({ default: m.HelpPage }));
+const importSolver = () => import('./pages/SolverPage').then((m) => ({ default: m.SolverPage }));
+const importRecognize = () => import('./pages/RecognizePage').then((m) => ({ default: m.RecognizePage }));
+const importPractice = () => import('./pages/PracticePage').then((m) => ({ default: m.PracticePage }));
+
+const WorkbenchPage = lazyRetry('工作台', importWorkbench);
+const RecordsPage = lazyRetry('学习记录', importRecords);
+const HelpPage = lazyRetry('帮助', importHelp);
+const SolverPage = lazyRetry('求解工作台', importSolver);
+const RecognizePage = lazyRetry('识别校正', importRecognize);
+const PracticePage = lazyRetry('绘图练习', importPractice);
+
+/** 导航预取：指针按下即启动分块请求，点击后几乎无等待（已加载则浏览器/模块缓存直接命中） */
+const PREFETCH: Record<string, () => void> = {
+  '/workbench': () => void importWorkbench().catch(() => {}),
+  '/records': () => void importRecords().catch(() => {}),
+  '/help': () => void importHelp().catch(() => {}),
+  '/solver': () => void importSolver().catch(() => {}),
+  '/recognize': () => void importRecognize().catch(() => {}),
+  '/practice': () => void importPractice().catch(() => {}),
+};
 import { ErrorBoundary } from './ErrorBoundary';
 import { storage } from '../engines/StorageService';
 
@@ -68,6 +105,23 @@ export function App() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const location = useLocation();
 
+  // 首屏空闲后预热核心学习页分块（仅工作台一个分块，代价可控）：
+  // 之后即使网络短暂不可用，进入工作台仍可命中已加载模块。
+  useEffect(() => {
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number;
+      cancelIdleCallback?: (h: number) => void;
+    };
+    const fire = () => {
+      if (window.location.pathname !== '/workbench') PREFETCH['/workbench']?.();
+    };
+    const h = w.requestIdleCallback ? w.requestIdleCallback(fire, { timeout: 4000 }) : window.setTimeout(fire, 3000);
+    return () => {
+      if (w.requestIdleCallback && w.cancelIdleCallback) w.cancelIdleCallback(h as number);
+      else clearTimeout(h as number);
+    };
+  }, []);
+
   return (
     <div className="app-shell" data-page={location.pathname}>
       <a className="skip-link" href="#main">跳到主要内容</a>
@@ -87,7 +141,13 @@ export function App() {
         </div>
         <nav className="main-nav" aria-label="页面导航">
           {NAV.map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
+            <NavLink
+              key={n.to}
+              to={n.to}
+              end={n.end}
+              className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+              onPointerDown={() => PREFETCH[n.to]?.()}
+            >
               {n.label}
             </NavLink>
           ))}
@@ -115,7 +175,8 @@ export function App() {
 
       <main id="main" className="page-container">
         <ErrorBoundary label="路由页面">
-          <Routes>
+          <Suspense fallback={<div className="page"><div className="empty-state"><div className="spinner" aria-hidden="true" />正在加载页面…</div></div>}>
+      <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/workbench" element={<WorkbenchPage />} />
             <Route path="/problems" element={<ProblemsPage />} />
@@ -125,7 +186,8 @@ export function App() {
             <Route path="/records" element={<RecordsPage />} />
             <Route path="/help" element={<HelpPage />} />
             <Route path="*" element={<NotFoundPage />} />
-          </Routes>
+      </Routes>
+      </Suspense>
         </ErrorBoundary>
       </main>
 

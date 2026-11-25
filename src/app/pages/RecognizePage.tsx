@@ -12,7 +12,8 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { binarize, otsu, recognize, type BinaryImage, type DetectedSegment } from '../../core/imagecv';
-import { solveThirdView, type SolverOutcome, type ViewCombo } from '../../engines/ThirdViewSolver';
+import { type SolverOutcome, type ViewCombo } from '../../engines/ThirdViewSolver';
+import { runSolver, SOLVER_CANCELLED, type SolverHandle } from '../solverRunner';
 import type { ViewId } from '../../core/types';
 import type { ViewGraphic } from '../../core/exercise';
 import { MiniView } from '../components/MiniView';
@@ -53,6 +54,8 @@ export function RecognizePage() {
   const [dims, setDims] = useState({ L: '', W: '', H: '' });
   const [scaleManual, setScaleManual] = useState('');
   const [outcome, setOutcome] = useState<SolverOutcome | null>(null);
+  const solveRef = useRef<SolverHandle | null>(null);
+  useEffect(() => () => solveRef.current?.cancel(), []);
   const [notes, setNotes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -344,12 +347,23 @@ export function RecognizePage() {
     const combo: ViewCombo = present.includes('front') && present.includes('top') ? 'front-top' : present.includes('front') && present.includes('left') ? 'front-left' : 'top-left';
     setBusy(true);
     setStatus('求解中（约束 + 视觉壳 + 重投影验证）…');
-    window.setTimeout(() => {
-      const res = solveThirdView({ combo, views, constraints: { allowCurved: false }, budget: { maxCandidates: 1500, maxMs: 6000 } });
+    solveRef.current?.cancel();
+    const handle = runSolver(
+      { combo, views, constraints: { allowCurved: false }, budget: { maxCandidates: 1500, maxMs: 6000 } },
+      (n) => setStatus(`求解中（约束 + 视觉壳 + 重投影验证）… 已评估 ${n} 个候选`),
+    );
+    solveRef.current = handle;
+    void handle.promise.then((res) => {
+      solveRef.current = null;
+      setBusy(false);
+      if (res === SOLVER_CANCELLED) {
+        setOutcome(null);
+        setStatus('求解已取消（结果未变）。');
+        return;
+      }
       setOutcome(res);
       setStatus('');
-      setBusy(false);
-    }, 30);
+    });
   };
 
   const selectedSeg = segs.find((s) => s.id === selected) ?? null;
@@ -440,6 +454,7 @@ export function RecognizePage() {
             )}
 
             <button className="primary-btn" type="button" disabled={busy || segs.length === 0} onClick={runSolve}>确认并求解第三视图</button>
+            {busy && <button className="chip-btn" type="button" onClick={() => solveRef.current?.cancel()}>取消求解</button>}
             {notes.length > 0 && (
               <ul className="bank-errors">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
             )}

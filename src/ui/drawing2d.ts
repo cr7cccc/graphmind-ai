@@ -62,6 +62,14 @@ export class DrawingView {
   private paths = new Map<number, SVGPathElement>();
   private lengths = new Map<number, number>();
   private raf = 0;
+  private onVisibility = (): void => {
+    if (document.hidden) {
+      cancelAnimationFrame(this.raf);
+    } else if (this.engine.isPlaying) {
+      this.lastTs = performance.now();
+      this.raf = requestAnimationFrame(this.tick);
+    }
+  };
   private lastTs = 0;
   private revealPath: SVGPathElement | null = null;
   private clipId = `gm-clip-${Math.random().toString(36).slice(2, 8)}`;
@@ -522,6 +530,7 @@ export class DrawingView {
 
   dispose(): void {
     this.pause();
+    document.removeEventListener('visibilitychange', this.onVisibility);
     this.unsubscribe();
     this.svg?.remove();
     this.svg = null;
