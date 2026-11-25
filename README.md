@@ -31,6 +31,7 @@ React 单页应用（BrowserRouter），六个页面：
 - **学习记录**：本机计分环、分模型正确率、答题历史、偏好设置。
 - **帮助**：使用指南、工程图学速查、限制如实说明与路线图。
 - **求解工作台**：已知两视图 → 视觉壳可行域 + 受限候选搜索 + 重投影验证 → 第三视图与三维候选；多解显式列出、可补充尺寸/特征约束缩小范围；未穷尽不宣称唯一。
+- **图纸上传·识别·校正（阶段09）**：JPG/PNG/WebP ≤8MB；预览/旋转/裁剪区域/缩放；确定性 CV 候选直线/虚线/点画/交点叠加检查；手动增删移改与尺寸录入；不确定项必须确认；确认后接求解引擎；图片仅内存不长期保存；平台无可靠视觉服务时如实注明人工回退。
 
 底层为**九大引擎模块**（`src/engines/`，见 [ARCHITECTURE.md](./ARCHITECTURE.md)）：GeometryEngine / ProjectionEngine / ReconstructionEngine / AnimationEngine / ExerciseEngine / AITutor / ProblemLibrary / StorageService + 表现层 ModelViewer，坐标、单位、投影方向以 `spec.ts` 为唯一定义点。
 
@@ -67,13 +68,15 @@ React 单页应用（BrowserRouter），六个页面：
 npm install
 npm run dev        # 开发服务器 http://127.0.0.1:5173
 npm run build      # 类型检查 + 生产构建 → dist/
-npm test           # 引擎与几何内核数学验证（node:test，102 项）
+npm test           # 引擎与几何内核数学验证（node:test，107 项）
 npm run typecheck  # tsc --noEmit
 node scripts/verify04.mjs  # 三维交互浏览器实测（需 dev server；headless Edge + SwiftShader，23 项）
 node scripts/verify05.mjs  # 三视图投影浏览器实测（14 项：标注/线型/SVG/联动/同步）
 node scripts/verify06.mjs  # 两视图求解流程浏览器实测（9 项）
 node scripts/verify07.mjs  # 逐笔制图动画浏览器实测（12 项）
 node scripts/verify08.mjs  # 题库与演示浏览器实测（12 项）
+node scripts/make-fixtures.mjs  # 生成识别测试图（扫描/手机/超范围）
+node scripts/verify09.mjs  # 上传识别校正端到端实测（12 项）
 ```
 
 ## 项目记录
@@ -84,6 +87,7 @@ node scripts/verify08.mjs  # 题库与演示浏览器实测（12 项）
 - [SOLVER.md](./SOLVER.md) — 两视图求第三视图：约束/视觉壳/搜索预算/重投影验证/多解处理
 - [DRAFTING.md](./DRAFTING.md) — 可解释逐笔制图动画：步骤结构/教学顺序/解释生成/末帧一致性
 - [PROBLEMS.md](./PROBLEMS.md) — 12 题交互题库：分层/生成一致性/典型错误/多解与不足/进度/演示
+- [RECOGNITION.md](./RECOGNITION.md) — 上传识别校正：Cloud Agents 核查/确定性 CV/交互流程/真实图片结果/局限
 - [PHASE01_PLAN.md](./PHASE01_PLAN.md) — 阶段01 需求分析、平台能力实测、技术路线、数据结构、验收标准、六天计划
 - [PROJECT_STATE.md](./PROJECT_STATE.md) — 阶段状态、已验证项、限制、下一阶段建议
 - [CHANGELOG.md](./CHANGELOG.md) — 版本变更

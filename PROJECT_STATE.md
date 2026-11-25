@@ -1,14 +1,39 @@
 # PROJECT_STATE — GraphMind AI
 
-## 当前阶段：阶段08（高质量交互题库）— 已完成并验证
+## 当前阶段：阶段09（图纸上传·识别·交互式校正）— 已完成并验证
 
-站点：`GraphMind AI 智绘`（Qoder Sites；0.8.0 已发布，0.9.0 待本阶段发布）
-版本：0.9.0
-检查点：git 提交 `phase-08`
-题库文档：[PROBLEMS.md](./PROBLEMS.md) · 动画：[DRAFTING.md](./DRAFTING.md) · 求解：[SOLVER.md](./SOLVER.md)
-实测脚本：verify04(23)/verify05(14)/verify06(9)/verify07(12)/verify08(12)
+站点：`GraphMind AI 智绘`（Qoder Sites；0.9.0 已发布，0.10.0 待本阶段发布）
+版本：0.10.0
+检查点：git 提交 `phase-09`
+识别文档：[RECOGNITION.md](./RECOGNITION.md) · 题库：[PROBLEMS.md](./PROBLEMS.md) · 动画：[DRAFTING.md](./DRAFTING.md)
+实测脚本：verify04..verify09；测试图 tests/fixtures（可复现生成）
 
-## 已完成（阶段08 增量）
+## 已完成（阶段09 增量）
+
+- Cloud Agents 核查：configured 但文本块契约、无已验证视觉路径；未授权不开通 → 本地确定性 CV + 人工回退（界面如实注明）。
+- imagecv：Otsu+Hough+共线合并；实/虚/点画分类；置信度与待确认标记；交点；曲线/尺寸文字不支持明示。
+- /recognize：上传校验/预览旋转缩放/区域拖划/叠加检查/增删移改/确认门禁/尺寸比例/求解连接；图片仅内存。
+- 真实测试图（扫描/手机/超范围/超体积/非图）与端到端断言。
+
+## 已验证（真实运行）
+
+- 单元 107/107；verify09 12/12；扫描 36 候选含虚线/点画、手机 55 候选、超范围求解拒绝、格式/体积反馈、手动增删、确认门禁、求解连接、控制台无错误。
+
+## 已知限制（如实记录）
+
+1. CV 经典方法鲁棒性有限；不确定项依赖人工确认；尺寸文字/曲线不自动识别。
+2. 识别候选含重复/伪线需人工清理；最终答案以几何引擎重投影验证为准。
+3. 阶段08 遗留：题库限轴对齐族；进度仅本机。
+
+## 下一阶段建议（阶段10 候选）
+
+- 识别候选自动去重/吸附与区域自动提议。
+- 手绘识别评分（描红比对）。
+- 解析圆弧 SVG、剖视图。
+
+## 阶段08 存档摘要
+
+### 阶段08 已完成
 
 - **12 题题库**（4/4/4）：全字段、统一引擎实时生成模型/视图/答案/动画；轴对齐题型边界明确。
 - 新增 cell-corner / cell-double-notch / cell-cavity 规格与求解器族；silhouetteOnly 多解模式。
@@ -16,24 +41,24 @@
 - 题库 UI：分类/搜索/难度/随机/详情/进度；GM-10 现场演示（自动播放+联动）。
 - 测试 8 项 + 浏览器 12 项；全量 102/102。
 
-## 已验证（真实运行）
+### 阶段08 验证
 
 - 逐题几何/答案/动画/覆盖/自测/错误互异/几何互不重复；多解与不足显式判定；其余题求解唯一。
 - 浏览器：12 题渲染/筛选/搜索/自测反馈/进度/标准答案/演示自动播放与联动/随机/控制台。
 
-## 已知限制（如实记录）
+### 阶段08 限制
 
 1. 题库限轴对齐单元族；曲面/斜面/圆柱不纳入。
 2. 多解差异为候选族/体积级；进度仅本机。
 3. 阶段07 遗留：曲线离散、解释规则模板、剖视/斜视未支持。
 
-## 下一阶段建议（阶段09 候选）
+### 阶段08 后续建议（已由阶段09 落实上传识别部分）
 
 - 手绘识别 RecognitionEngine（复用强签名比对）。
 - 学生跟画描红比对与评分。
 - 解析圆弧 SVG 弧拟合、剖视图（GB 剖面线）。
 
-## 阶段07 存档摘要
+### 阶段07 存档摘要
 
 ### 阶段07 已完成
 
@@ -173,5 +198,5 @@
 
 - 源码在本目录；`npm ci && npm run build` 重建 dist；`npm test` 66 项；`node scripts/verify04.mjs` 浏览器交互实测（需 dev server）。
 - 站点身份与发布数据在 `.GraphMind AI 智绘.qoder.site`（由 Sites 工具维护，勿手改）。
-- 历史检查点见 git log（phase-1-core → phase-01 → phase-02 → phase-03 → phase-04 → phase-05 → phase-06 → phase-07 → phase-08）。
+- 历史检查点见 git log（phase-1-core → phase-01 → phase-02 → phase-03 → phase-04 → phase-05 → phase-06 → phase-07 → phase-08 → phase-09）。
 - 发布重试：Sites 连接器恢复后，对既有 projectId `01a20cf9-9bc0-744b-af26-33c5412965f7` 以新 actionId、webDirectory=dist、spa=true 执行 prepare → publish → 验证 published:true。

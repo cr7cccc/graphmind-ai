@@ -164,3 +164,7 @@
 ## 十三、阶段08 增补：交互题库（ProblemBank + ProblemsPage）
 
 `BANK` 12 题元数据 + `loadProblem` 实时派生（bundle/答案/plan/自适应典型错误/自测/求解判定）；进度经 StorageService gm-bank-progress；UI 分类/搜索/筛选/随机/详情/演示。求解器新增 silhouetteOnly 模式与三个轴对齐族。详见 PROBLEMS.md。
+
+## 十四、阶段09 增补：上传识别校正（imagecv + RecognizePage）
+
+Cloud Agents 核查结论：文本块契约、无已验证视觉路径 → 本地确定性 CV（Otsu+Hough+游程线型分类+置信度）生成候选；/recognize 提供区域标记/叠加检查/手动校正/确认门禁/尺寸比例，确认后交 ThirdViewSolver。图片仅内存。详见 RECOGNITION.md。

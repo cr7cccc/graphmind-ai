@@ -1153,3 +1153,18 @@ button { font-family: inherit; }
 .bank-solution { font-size: 13px; line-height: 1.65; }
 .bank-errors { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.6; color: var(--site-muted); }
 @media (max-width: 1000px) { .bank-detail-body { grid-template-columns: 1fr; } .quiz-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* 阶段09：识别校正 */
+.rec-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0; }
+.rec-body { display: grid; grid-template-columns: 1fr 360px; gap: 14px; align-items: start; }
+.rec-canvas-wrap { overflow: auto; border: 1px solid var(--site-border); border-radius: 10px; background: #fff; max-height: 70vh; }
+.rec-canvas { display: block; width: 100%; touch-action: none; cursor: crosshair; }
+.rec-side { display: flex; flex-direction: column; gap: 8px; }
+.rec-seglist { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; }
+.rec-seg { border: 1px solid var(--site-border); border-radius: 8px; padding: 6px 8px; }
+.rec-seg.active { border-color: var(--site-accent); }
+.rec-seg.uncertain { border-color: #d0453c; }
+.rec-seg-head { display: flex; gap: 6px; align-items: center; background: none; border: 0; font: inherit; font-size: 12px; cursor: pointer; color: var(--site-text); padding: 0; }
+.rec-seg-head .warn { color: #d0453c; font-weight: 700; }
+.rec-seg-ops { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+@media (max-width: 1000px) { .rec-body { grid-template-columns: 1fr; } }
