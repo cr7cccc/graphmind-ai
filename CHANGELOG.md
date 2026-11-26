@@ -2,6 +2,42 @@
 
 本项目遵循阶段检查点制度，每阶段建立可恢复 git 提交。
 
+## [1.0.0] — V1.0.0 正式发布：核心功能冻结、发布完整性断言、公网验收（2026-11-26）
+
+正式发布版本。相对 0.17.0 只做发布完整性与诚实性收口，不改算法行为；新增 `tests/phase16.test.ts` 9 项
+“发布前检查清单”断言，把可自动化的验收项固化下来，防止发布后再引入未经测试的改动。
+
+- **品牌与元数据**：`index.html` 补齐中文标题、品牌名、实质性页面描述、`theme-color`、`color-scheme`、
+  `og:*`/`twitter:*` 分享卡片、`apple-mobile-web-app-title`、`manifest`；新增 `public/site.webmanifest`
+  （`start_url`/`scope` 为相对路径，可子路径托管）。
+- **真实图标资源**：`scripts/make-icons.mjs` 用与品牌标记相同的路径坐标自写 PNG 编码器栅格化出
+  `favicon.png` 64、`apple-touch-icon.png` 180、`icon-512.png` 512（iPhone Safari 只认
+  apple-touch-icon.png，不读 SVG 图标），并由测试校验 PNG 签名、尺寸与 RGBA 类型。
+- **未启用能力显式关闭**：Cloud Agents 讲解后端从未获得开通授权（阶段09/10 用户决策：仅离线规则模式），
+  新增 `CLOUD_TUTOR_ENABLED = false` 开关——发布版不再发起注定失败的 `/functions/v1/app` 请求，
+  直接走本地规则讲解，界面文案如实写明“本版本未启用云端服务（未获开通授权）”。
+  测试断言 `fetch` 调用位于开关之后（关闭时不可达）。
+- **帮助页收口**：限制说明改为面向使用者的能力边界（几何范围、曲线离散、离线讲解、本地 CV 识别、
+  数据仅本机、判题容差与权重、多解与欠约束、求解召回边界、WebGL 降级），
+  删除“无头浏览器/自动化测试/requestAnimationFrame”这类测试环境术语；
+  路线图标签由含糊的“开发中”改为明确的“未支持 / 未启用”。
+- **数字一致性**：`APP_VERSION`、`package.json`、`CHANGELOG` 顶部三者一致（测试断言）；
+  代码注释中残留的“12 题（4/4/4）”更正为 14 题（4/5/5）。
+- **冻结项（发布后不得未经测试改动）**：14 道题库题目与分层、模型库构成、判题权重
+  `LINE_WEIGHT = {visible:1, hidden:1, center:0.35}`、判题容差（覆盖 ≥85%、1.5mm、6mm）、
+  自检 7 项、几何内核与投影/求解/判题四套算法。
+- **回滚方式**：站点历史 draft 不可变；回滚 = 检出对应 git 标签（V1.0.0 → `v1.0.0`，
+  上一验收点 → `review-15c`）→ `npm ci && npm run build` → 用**新 actionId** 对该 projectId
+  执行 prepare（webDirectory=dist, spa=true）→ publish → `get_publish_status` 验证 published:true。
+  发布记录（releaseId / artifactSha256 / publishOperation）写入 PROJECT_STATE.md。
+- 验证：单元 **148/148**（新增 `tests/phase16.test.ts` 发布完整性 9 项）；verify04–15 **172 项**；
+  `verify-live` 公网 19 项；`verify-release` 公网匿名全流程 **42/42**（iPhone UA + 桌面：旋转、三视图、
+  逐笔动画末帧、刷新恢复、无第三方依赖、图标与 manifest 200、控制台无错误、云端被阻断时核心可用、
+  线上“关于”读出版本 1.0.0、入口分块与本地构建同名）；`perf14` 11/11；
+  `audit15`/`audit15-recall` 指标不退化；`tsc --noEmit` 0 错误。
+- 记录：新增 [RELEASE.md](./RELEASE.md)（版本标识、发布时间 2026-11-26T10:39:15Z、真实地址、部署状态、
+  验收清单、冻结范围、回滚方式）。核实云端服务状态为 `backend.status=disabled`，故发布版不依赖任何云端能力。
+
 ## [0.17.0] — 第三轮：中心线计入判分、补画主视图题型、求解器轴序修复与挖除搜索、公网发布验收（2026-11-25）
 
 - **站点访问策略按授权切换为 public**，并新增 `scripts/verify-live.mjs` 做公网真实浏览器验收（19/19 通过）：

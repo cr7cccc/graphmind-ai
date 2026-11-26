@@ -1,0 +1,17 @@
+{
+  "name": "GraphMind AI · 智绘 — 智能工程图学教学平台",
+  "short_name": "智绘",
+  "description": "统一几何数据源驱动的工程图学教学平台：三维模型、第一角投影三视图（GB）、可解释逐笔绘图动画、两视图求第三视图的确定性求解与绘图练习判题，全部在浏览器本地计算。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f2f5fa",
+  "theme_color": "#0f1b2d",
+  "icons": [
+    { "src": "./favicon.png", "sizes": "64x64", "type": "image/png", "purpose": "any" },
+    { "src": "./apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

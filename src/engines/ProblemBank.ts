@@ -1,5 +1,5 @@
 /**
- * ProblemBank — 阶段08 高质量交互题库（12 题，4/4/4 难度分层）。
+ * ProblemBank — 阶段08 高质量交互题库（V1.0.0 为 14 题，基础 4 / 进阶 5 / 挑战 5）。
  *
  * 所有题目几何/视图/答案/动画均由统一引擎实时生成：
  *   spec+params → GeometryEngine.buildBundle → Drawing2D → 目标视图=标准答案
@@ -256,7 +256,7 @@ export function loadProblem(p: BankProblem): LoadedProblem {
     { id: 'e7', label: '多画线', description: '凭空添加一条不存在的对角线，与几何投影矛盾。', graphic: { ...answer, strokes: [...answer.strokes, { id: 999, view: p.targetView, type: 'visible' as const, closed: false, label: '多余线', points: [{ x: 0, y: 0 }, { x: answer.w, y: answer.h }] }] } },
     ...[0, 1].map(shiftOneInternal),
   ];
-  // 每题按题号确定性轮换起点：使 12 道题的干扰项组合覆盖不同错因，
+  // 每题按题号确定性轮换起点：使各道题的干扰项组合覆盖不同错因，
   // 而不是每题都只考同三类（同时保证“恰一正确 + 干扰项互异”不变）。
   const poolSeed = p.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
   const pool: TypicalError[] = [];

@@ -7,6 +7,7 @@
  */
 import { memo, useEffect, useRef, useState } from 'react';
 import { answerTutor, recommendedQuestions, type TutorContext } from '../../engines/TutorEngine';
+import { CLOUD_TUTOR_ENABLED } from '../../core/version';
 
 interface Msg {
   role: 'user' | 'assistant';
@@ -50,6 +51,18 @@ function TutorPanelImpl({ ctx }: { ctx: TutorContext | null }) {
     const timer = window.setTimeout(() => controller.abort(), 8000);
     let cloudText: string | null = null;
     let cloudErr: string | null = null;
+    // V1.0.0 冻结项：Cloud Agents 未获开通授权，公开版不发起注定失败的云端请求，
+    // 直接走本地规则讲解（回答仍以真实几何数据为依据），并在界面如实标注模式。
+    if (!CLOUD_TUTOR_ENABLED) {
+      window.clearTimeout(timer);
+      abortRef.current = null;
+      setCloudState('unavailable');
+      const ans = answerTutor(ctx, q, level);
+      setMessages((m) => [...m, { role: 'assistant', text: ans.text, mode: 'rules' }]);
+      if (/提示/.test(q)) setHintLevel((l) => Math.min(3, l + 1));
+      setLoading(false);
+      return;
+    }
     try {
       const res = await fetch('/functions/v1/app?action=ai-tutor', {
         method: 'POST',
@@ -124,7 +137,9 @@ function TutorPanelImpl({ ctx }: { ctx: TutorContext | null }) {
           <p className="panel-hint">
             {cloudState === 'ok'
               ? '云端 Cloud Agents 已接通；回答仍以本站几何引擎数据为上下文。'
-              : '云端 AI 未开通或不可用：当前为基于真实几何数据与结构化教学规则的离线讲解（不伪造 AI 调用）。'}
+              : (CLOUD_TUTOR_ENABLED
+                ? '云端 AI 未开通或不可用：当前为基于真实几何数据与结构化教学规则的离线讲解（不伪造 AI 调用）。'
+                : '本版本未启用云端服务（Cloud Agents 未获开通授权）：回答全部由本地几何内核数据与结构化教学规则生成，离线可用、不上传任何数据。')}
             {lastError && <span className="tutor-err">（{lastError}）</span>}
           </p>
           <div className="tutor-rec">

@@ -4,13 +4,33 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>GraphMind AI · 智绘 — 智能工程图学教学平台</title>
-  <meta name="description" content="GraphMind AI 智绘：统一几何数据源驱动的工程图学教学平台。三维模型、标准三视图、逐笔绘图动画共享同一几何内核，支持第一角投影（GB）与参数化探索。" />
+  <meta name="description" content="GraphMind AI 智绘：统一几何数据源驱动的工程图学教学平台。三维模型、标准三视图（第一角投影 GB）、可解释逐笔绘图动画、两视图求第三视图的确定性求解与绘图练习判题，全部在浏览器本地由同一几何内核计算，无需登录、无需网络即可使用核心教学功能。" />
   <meta name="theme-color" content="#0f1b2d" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f1b2d'/%3E%3Cpath d='M16 5 26 10.5v11L16 27 6 21.5v-11Z' fill='none' stroke='%234da3ff' stroke-width='2'/%3E%3Cpath d='M6 10.5 16 16l10-5.5M16 16v11' fill='none' stroke='%23ff6b4a' stroke-width='2'/%3E%3C/svg%3E" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <!-- 社交/浏览器标签分享信息 -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="GraphMind AI 智绘" />
+  <meta property="og:title" content="GraphMind AI · 智绘 — 让每一条线，都有迹可循" />
+  <meta property="og:description" content="三维模型、标准三视图与逐笔动画共享同一几何内核；第一角投影（GB）、确定性求解与练习判题，全部本地计算。" />
+  <meta property="og:image" content="./icon-512.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="GraphMind AI · 智绘" />
+  <meta name="twitter:description" content="统一几何数据源驱动的工程图学教学平台：三视图、逐笔动画、确定性求解与判题。" />
+  <meta name="twitter:image" content="./icon-512.png" />
+
+  <!-- iOS 移动端标识：iPhone Safari 使用 apple-touch-icon.png（不读 SVG 图标） -->
+  <meta name="apple-mobile-web-app-title" content="GraphMind AI 智绘" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+
+  <link rel="manifest" href="./site.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f1b2d'/%3E%3Cpath d='M16 5 26 10.5v11L16 27 6 21.5v-11Z' fill='none' stroke='%234da3ff' stroke-width='2'/%3E%3Cpath d='M6 10.5 16 16l10-5.5M16 16v11' fill='none' stroke='%23ff6b4a' stroke-width='2'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png" />
 </head>
 <body>
   <div id="root"></div>
-  <noscript>GraphMind AI 智绘需要启用 JavaScript 才能运行（几何计算在浏览器本地完成）。</noscript>
+  <noscript>GraphMind AI 智绘需要启用 JavaScript 才能运行（几何计算在浏览器本地完成，不上传任何数据）。</noscript>
   <script type="module" src="/src/app/main.tsx"></script>
 </body>
 </html>

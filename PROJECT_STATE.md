@@ -1,6 +1,22 @@
 # PROJECT_STATE — GraphMind AI
 
-## 当前状态：参赛候选版本第三轮复审完成（0.17.0）— 已修复、已公网验收
+## 当前状态：V1.0.0 正式发布完成（阶段15）— 公网匿名全流程验收通过
+
+正式发布记录与验收清单：[RELEASE.md](./RELEASE.md)
+- 版本：**V1.0.0**；地址：https://graphmind-ai-tfl35528vdc.qoder.zone（`access_mode=public`，`published:true`）
+- 发布时间 2026-11-26T10:39:15Z；releaseId `01a21770-2672-7694-95ac-8b5679ae0847`；
+  publishOperation `01a21770-2672-76d5-b8df-1d15ff8392f6`（succeeded / committed:true）
+- 云端服务核实为 `backend.status=disabled` → 发布版显式关闭云端调用路径（`CLOUD_TUTOR_ENABLED=false`），
+  教学助手为本地规则讲解，界面文案如实标注；被阻断云端时核心教学仍完整可用。
+- 发布完整性新增：真实 PNG 图标（favicon 64 / apple-touch-icon 180 / icon-512，自写栅格化脚本）、
+  `site.webmanifest`、og/twitter 分享元数据、`apple-mobile-web-app-title`；帮助页限制说明改为面向使用者
+  并删除测试环境术语；未启用能力标为“未启用/未支持”，不再出现含糊的“开发中”。
+- 验收：单元 **148/148**（新增 phase16 发布完整性 9 项）；verify04–15 **172 项**；
+  `verify-live` **19/19**（公网）；`verify-release` **42/42**（匿名 iPhone UA + 桌面全流程、降级、版本一致性）；
+  `perf14` 11/11；`audit15`/`audit15-recall` 指标不退化。
+- 冻结范围与回滚方式见 RELEASE.md §3、§6；发布后未再改动 `src/`（仅测试脚本与文档）。
+
+## 上一状态：参赛候选版本第三轮复审完成（0.17.0）
 
 站点：`GraphMind AI 智绘`（Qoder Sites；**0.17.0 已发布**：publishOperation `01a21751-8a2c-7e29-a22c-4eb59371c070` succeeded/committed:true，actionId `b5733a67-beb8-4b64-9e45-ce3afd0adb8c`；上一版 0.16.0 `01a213af-…` 亦 succeeded）
 访问策略：**已按授权切换为 public**（`auth_integration_status: not_required`），匿名 HTTPS 直连 200，深链由 SPA 回退提供。

@@ -48,37 +48,25 @@ await page.evaluate(() => [...document.querySelectorAll('.tutor-input button')].
 await sleep(300);
 check('清空对话', (await page.evaluate(() => document.querySelectorAll('.tutor-msg').length)) === 0);
 
-// 网络失败 → 回退规则 + 重试按钮
-let intercept = true;
-let delayMode = false;
+// V1.0.0 发布行为：云端服务未获开通授权，界面显式关闭云端路径（CLOUD_TUTOR_ENABLED=false）。
+// 因此验收点从“云端失败能否回退”改为“公开版不得发起注定失败的云端请求，且讲解仍来自本地真实几何数据”。
+let cloudRequests = 0;
 await page.setRequestInterception(true);
 page.on('request', (req) => {
-  if (intercept && req.url().includes('/functions/')) {
-    if (delayMode) setTimeout(() => req.abort().catch(() => {}), 2500);
-    else req.abort().catch(() => {});
-  } else req.continue().catch(() => {});
+  if (req.url().includes('/functions/')) { cloudRequests++; req.abort().catch(() => {}); return; }
+  req.continue().catch(() => {});
 });
+const badgeBefore = await page.evaluate(() => document.querySelector('.mode-badge')?.textContent ?? '');
+const hintBefore = await page.evaluate(() => document.querySelector('.tutor-body .panel-hint')?.textContent ?? '');
+check('发布版徽章如实标注规则讲解模式', /规则讲解模式/.test(badgeBefore), badgeBefore);
+check('发布版说明文字不伪装云端 AI', /未启用云端服务|未开通|不上传任何数据/.test(hintBefore), hintBefore.slice(0, 60));
 await page.evaluate(() => [...document.querySelectorAll('.tutor-rec button')].find((b) => b.textContent.includes('实线或虚线')).click());
-await sleep(1500);
-const errNote = await page.evaluate(() => document.querySelector('.tutor-err')?.textContent ?? '');
-const retryVisible = await page.evaluate(() => [...document.querySelectorAll('.tutor-input button')].some((b) => b.textContent === '重试'));
-const fallbackAns = await page.evaluate(() => [...document.querySelectorAll('.tutor-msg.assistant p')].pop()?.textContent ?? '');
-check('网络失败回退规则讲解并提示', /网络失败|未开通/.test(errNote) && fallbackAns.length > 10, errNote);
-check('错误重试按钮可见', retryVisible);
-intercept = false;
-
-// 取消操作：延迟响应期间点击取消
-intercept = true;
-delayMode = true;
-await page.evaluate(() => [...document.querySelectorAll('.tutor-rec button')].find((b) => b.textContent.includes('当前这一步')).click());
-await sleep(400);
-const cancelVisible = await page.evaluate(() => [...document.querySelectorAll('.tutor-input button')].some((b) => b.textContent === '取消'));
-if (cancelVisible) await page.evaluate(() => [...document.querySelectorAll('.tutor-input button')].find((b) => b.textContent === '取消').click());
-await sleep(800);
-const afterCancel = await page.evaluate(() => [...document.querySelectorAll('.tutor-msg.assistant p')].pop()?.textContent ?? '');
-check('加载态可取消并回退', cancelVisible && afterCancel.length > 10, `cancel=${cancelVisible}`);
-intercept = false;
-delayMode = false;
+await sleep(1200);
+const offlineAns = await page.evaluate(() => [...document.querySelectorAll('.tutor-msg.assistant p')].pop()?.textContent ?? '');
+const msgMode = await page.evaluate(() => document.querySelector('.tutor-msg.assistant .tutor-role')?.parentElement?.textContent ?? '');
+check('关闭云端后仍给出基于真实几何的讲解', offlineAns.length > 20 && /虚线|可见|遮挡|投影/.test(offlineAns), offlineAns.slice(0, 60));
+check('发布版不发起云端请求（网络层证据）', cloudRequests === 0, `functions 请求数=${cloudRequests}`);
+check('回答模式标注为规则讲解（非云端）', !/云端AI/.test(msgMode), msgMode.slice(0, 40));
 
 // 逐笔教学不受 AI 影响
 await page.evaluate(() => [...document.querySelectorAll('.draft-controls button')].find((b) => b.textContent === '播放').click());

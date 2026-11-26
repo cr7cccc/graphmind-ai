@@ -71,7 +71,7 @@ React 单页应用（BrowserRouter），六个页面：
 npm install
 npm run dev        # 开发服务器 http://127.0.0.1:5173
 npm run build      # 类型检查 + 生产构建 → dist/
-npm test           # 引擎与几何内核数学验证（node:test，139 项）
+npm test           # 引擎与几何内核数学验证（node:test，148 项）
 npm run typecheck  # tsc --noEmit
 node scripts/verify04.mjs  # 三维交互浏览器实测（需 dev server；headless Edge + SwiftShader，23 项）
 node scripts/verify05.mjs  # 三视图投影浏览器实测（14 项：标注/线型/SVG/联动/同步）
@@ -80,7 +80,7 @@ node scripts/verify07.mjs  # 逐笔制图动画浏览器实测（12 项）
 node scripts/verify08.mjs  # 题库与演示浏览器实测（12 项）
 node scripts/make-fixtures.mjs  # 生成识别测试图（扫描/手机/超范围）
 node scripts/verify09.mjs  # 上传识别校正端到端实测（12 项）
-node scripts/verify10.mjs  # 教学助手与回退实测（10 项）
+node scripts/verify10.mjs  # 教学助手与离线降级实测（12 项）
 node scripts/verify11.mjs  # 绘图练习与纠错实测（12 项，含物理鼠标）
 node scripts/verify12.mjs  # 视觉/可访问性/UX 实测（14 项）
 node scripts/verify13.mjs  # 首页 Hero 与工程图网格画布专项验收（16 项）
@@ -90,7 +90,8 @@ npx tsx scripts/audit15.ts # 独立复核：自写射线求交 oracle + 随机�
 npx tsx scripts/audit15-recall.ts # 求解器教材型召回基准（三种视图组合，含伪候选检查）
 npm run build && npm run preview &  # 生产包服务
 node scripts/perf14.mjs    # 生产构建性能实测（11 项：分块/传输/缓存/帧率/Worker/弱网重试）
-node scripts/verify-live.mjs # 公网 HTTPS 线上验收（19 项：深链/功能/移动端/控制台，需已发布）
+node scripts/verify-live.mjs      # 公网 HTTPS 线上验收（19 项：深链/功能/移动端/控制台）
+node scripts/verify-release.mjs # V1.0.0 发布验收（42 项：匿名 iPhone UA + 桌面全流程、云端降级、版本一致性）
 ```
 
 ### 跨设备验收状态
@@ -107,6 +108,15 @@ node scripts/verify-live.mjs # 公网 HTTPS 线上验收（19 项：深链/功�
 | **真机 macOS Safari** | **未测**；同上 |
 | Lighthouse / 慢网节流 | 未运行，不提供相关分数与耗时宣称 |
 
+## 正式发布（V1.0.0）
+
+- 地址：https://graphmind-ai-tfl35528vdc.qoder.zone —— 无需登录、无需安装，手机与电脑浏览器直接打开。
+- 匿名可完成的完整示例：首页 → 交互题库选 GM-13（带方孔底板补主视图）→ 载入工作台 → 拖动旋转三维 →
+  查看第一角三视图（粗实线/虚线/中心线/真实尺寸）→ 播放逐笔制图动画（末帧与标准投影逐线一致）。
+- 发布记录、验收清单、冻结范围与回滚方式：[RELEASE.md](./RELEASE.md)。
+- 未启用的能力（云端大模型讲解、视觉识别后端、跨设备同步）在“帮助”页与界面中明确标注为未启用/未支持，
+  不提供任何模拟结果或假按钮。
+
 ## 项目记录
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — 模块地图、数据流、接口契约、后续模块接入方式（含阶段03 单元复体层）
@@ -121,6 +131,7 @@ node scripts/verify-live.mjs # 公网 HTTPS 线上验收（19 项：深链/功�
 - [DESIGN.md](./DESIGN.md) — 设计系统：令牌/iOS 组件/高对比画布/可访问性/微交互/UX
 - [PERFORMANCE.md](./PERFORMANCE.md) — 阶段13：分块与传输实测、缓存/帧率/Worker 数据、视口矩阵、真机未测清单与限制
 - [REVIEW-15.md](./REVIEW-15.md) — 参赛候选版本严格复审：缺陷-证据-严重度-价值-成本-风险表、已修/未修与理由、现场演示脚本
+- [RELEASE.md](./RELEASE.md) — V1.0.0 发布记录：版本标识、发布时间、真实地址、部署状态、验收清单、冻结范围与回滚方式
 - [PHASE01_PLAN.md](./PHASE01_PLAN.md) — 阶段01 需求分析、平台能力实测、技术路线、数据结构、验收标准、六天计划
 - [PROJECT_STATE.md](./PROJECT_STATE.md) — 阶段状态、已验证项、限制、下一阶段建议
 - [CHANGELOG.md](./CHANGELOG.md) — 版本变更
