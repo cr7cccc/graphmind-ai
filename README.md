@@ -131,6 +131,8 @@ node scripts/verify-release.mjs # V1.0.0 发布验收（42 项：匿名 iPhone U
 - [DESIGN.md](./DESIGN.md) — 设计系统：令牌/iOS 组件/高对比画布/可访问性/微交互/UX
 - [PERFORMANCE.md](./PERFORMANCE.md) — 阶段13：分块与传输实测、缓存/帧率/Worker 数据、视口矩阵、真机未测清单与限制
 - [REVIEW-15.md](./REVIEW-15.md) — 参赛候选版本严格复审：缺陷-证据-严重度-价值-成本-风险表、已修/未修与理由、现场演示脚本
+- [AGENTS.md](./AGENTS.md) — 给 AI 编码助手的项目规则：不可协商约束、架构不变量、验收命令与基线、冻结范围
+- [HANDOFF.md](./HANDOFF.md) — 跨工具交接说明：恢复三步、打包清单、离开 Qoder 后失去的能力、开场提示词
 - [RELEASE.md](./RELEASE.md) — V1.0.0 发布记录：版本标识、发布时间、真实地址、部署状态、验收清单、冻结范围与回滚方式
 - [PHASE01_PLAN.md](./PHASE01_PLAN.md) — 阶段01 需求分析、平台能力实测、技术路线、数据结构、验收标准、六天计划
 - [PROJECT_STATE.md](./PROJECT_STATE.md) — 阶段状态、已验证项、限制、下一阶段建议

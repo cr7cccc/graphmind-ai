@@ -3,6 +3,7 @@
 ## 当前状态：V1.0.0 正式发布完成（阶段15）— 公网匿名全流程验收通过
 
 正式发布记录与验收清单：[RELEASE.md](./RELEASE.md)
+跨工具交接：[AGENTS.md](./AGENTS.md)（AI 助手必读规则）· [HANDOFF.md](./HANDOFF.md)（迁移与恢复步骤）
 - 版本：**V1.0.0**；地址：https://graphmind-ai-tfl35528vdc.qoder.zone（`access_mode=public`，`published:true`）
 - 发布时间 2026-11-26T10:39:15Z；releaseId `01a21770-2672-7694-95ac-8b5679ae0847`；
   publishOperation `01a21770-2672-76d5-b8df-1d15ff8392f6`（succeeded / committed:true）

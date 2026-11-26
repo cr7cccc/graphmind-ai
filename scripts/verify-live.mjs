@@ -5,7 +5,7 @@
  */
 import puppeteer from 'puppeteer-core';
 
-const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const EDGE = process.env.CHROME_PATH ?? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'; // 跨机器运行：用 CHROME_PATH 指向本机 Chrome/Edge/Chromium
 const ORIGIN = 'https://graphmind-ai-tfl35528vdc.qoder.zone';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
