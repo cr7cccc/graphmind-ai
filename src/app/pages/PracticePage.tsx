@@ -23,13 +23,14 @@ const GRID = 5;
 type Mode = 'draw' | 'hint' | 'compare' | 'wrong';
 type Tool = 'line' | 'erase';
 
+/* 画布恒白底（主题无关），故固定使用白底对比度 ≥3:1 的图形语义色，与 styles.css 令牌同名 */
 const KIND_COLOR: Record<string, string> = {
-  correct: '#2f9e63',
-  missing: '#d0453c',
-  extra: '#d9822b',
-  position: '#8b5cf6',
-  linetype: '#3b6fd4',
-  projection: '#0ea5e9',
+  correct: '#15803d',
+  missing: '#b91c1c',
+  extra: '#b45309',
+  position: '#6d28d9',
+  linetype: '#1d4ed8',
+  projection: '#0369a1',
 };
 const KIND_LABEL: Record<string, string> = {
   correct: '正确', missing: '缺失', extra: '多余', position: '位置/尺寸', linetype: '线型', projection: '投影对应',

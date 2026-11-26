@@ -250,7 +250,15 @@ function reclassifyByDepth(mesh: SolidMesh, view: ViewId, atoms: Atom[], tol: nu
   const visAt = (at: Atom, t: number): boolean => isPointVisible(mesh, lerp3(at.sa, at.sb, t), dir);
   for (const at of atoms) {
     const expect = at.type === 'visible';
-    const probes = [0.25, 0.5, 0.75].map((t) => visAt(at, t));
+    const expect0 = at.type === 'visible';
+    // 探针数量随原子长度自适应：长原子中间的窄遮挡带会被 3 点探针漏掉。
+    // 步长下限取原子级容差（tol*8），避免在离散曲面上产生过碎探针导致的舍入抖动。
+    const span = at.e - at.s;
+    const probeStride = Math.max(mesh.scale * 0.02, tol * 8);
+    const nProbe = Math.max(3, Math.min(9, Math.ceil(span / probeStride) + 2));
+    const probes: boolean[] = [];
+    for (let k = 1; k <= nProbe; k++) probes.push(visAt(at, k / (nProbe + 1)));
+    void expect0;
     if (probes.every((v) => v === expect)) {
       out.push(at);
       continue;

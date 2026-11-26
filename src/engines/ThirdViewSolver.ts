@@ -23,7 +23,7 @@ import type { Drawing2D, ViewId } from '../core/types';
 import { extractView, type ViewGraphic } from '../core/exercise';
 import { buildDrawing } from '../core/drawing';
 import { buildSolid } from '../core/solid';
-import { buildCellModel, cellModelToMesh, createSolid, fillBox, type CellSolid } from '../cells';
+import { buildCellModel, cellModelToMesh, createSolid, fillBox, parseCellKey, solidComponentCount, type CellSolid } from '../cells';
 import { ALL_MODEL_LIBRARY, defaultParams } from '../core/library';
 import type { SolidSpec } from '../core/types';
 
@@ -209,6 +209,61 @@ interface FamilyGen {
   tags: { slot?: boolean; hole?: boolean; step?: boolean };
   /** 固定包围盒下的形状参数格（mm） */
   lattice: (b: { L: number; W: number; H: number }, cell: number) => Record<string, number>[];
+}
+
+/* ------------------------------------------------------------------ */
+/* 视觉壳上的“矩形挖除体”搜索（阶段13 第三轮）                          */
+/*                                                                    */
+/* 动机：14 个受限参数族的孔/槽位置是写死的（中心方孔、角部缺口等），对   */
+/* “长方体在任意位置挖一个矩形腔/槽”这类教材常见形体，召回实测为 0。本搜索 */
+/* 不引入新规格，而是从两个已知视图的**真实线坐标**反演切割平面：视图里的 */
+/* 每条竖直线/水平线都是形体表面可能所在的位置，只有当挖除体的每个面都落在 */
+/* 这些坐标上时它的投影才不会新增视图线，于是候选从“全部子集”压缩到几十盒。 */
+/* 每个候选仍走同一道严复验：两个已知视图的完整几何签名逐线相等，不放宽。  */
+/* ------------------------------------------------------------------ */
+
+/** 视图局部坐标 → 世界网格下标（第一角映射：x 正向；y、z 在视图内反向） */
+function viewGridAxes(view: ViewId): { uAxis: 0 | 1 | 2; uFlip: boolean; vAxis: 0 | 1 | 2; vFlip: boolean } {
+  if (view === 'front') return { uAxis: 0, uFlip: false, vAxis: 2, vFlip: true };
+  if (view === 'top') return { uAxis: 0, uFlip: false, vAxis: 1, vFlip: true };
+  return { uAxis: 1, uFlip: true, vAxis: 2, vFlip: true };
+}
+
+/** 提取视图中竖直线（u 轴）与水平线（v 轴）所在的网格下标 */
+function lineGridCoords(
+  g: ViewGraphic,
+  view: ViewId,
+  cell: number,
+  n: [number, number, number],
+): [Set<number>, Set<number>] {
+  const { uAxis, uFlip, vAxis, vFlip } = viewGridAxes(view);
+  const u = new Set<number>([0, n[uAxis]]);
+  const v = new Set<number>([0, n[vAxis]]);
+  const idx = (local: number, axis: 0 | 1 | 2, flip: boolean) => {
+    const raw = Math.round(local / cell);
+    const clamped = Math.min(n[axis], Math.max(0, raw));
+    return flip ? n[axis] - clamped : clamped;
+  };
+  for (const st of g.strokes) {
+    const len = st.points.length;
+    const sc = st.closed ? len : len - 1;
+    for (let i = 0; i < sc; i++) {
+      const a = st.points[i], b = st.points[(i + 1) % len];
+      const dx = Math.abs(b.x - a.x), dy = Math.abs(b.y - a.y);
+      if (dx <= 0.02 && dy > 0.02) u.add(idx(a.x, uAxis, uFlip));
+      else if (dy <= 0.02 && dx > 0.02) v.add(idx(a.y, vAxis, vFlip));
+    }
+  }
+  return [u, v];
+}
+
+/** 由坐标集合枚举区间（升序、至少 1 格）；始终包含整域以便表示“无挖除” */
+function gridIntervals(coords: Set<number>, n: number): [number, number][] {
+  const c = [...coords].filter((x) => x >= 0 && x <= n).sort((a, b) => a - b).slice(0, 9);
+  const out: [number, number][] = [];
+  for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) out.push([c[i], c[j]]);
+  if (!out.some(([a, b]) => a === 0 && b === n)) out.push([0, n]);
+  return out;
 }
 
 const range = (lo: number, hi: number, step: number): number[] => {
@@ -416,9 +471,18 @@ export function solveThirdView(input: SolverInput): SolverOutcome {
       for (let j = 0; j < ny; j++) {
         for (let k = 0; k < nz; k++) {
           let ok = false;
-          if (input.combo === 'front-top') ok = F[i][k] && S[i][j];
-          else if (input.combo === 'front-left') ok = F[i][k] && S[ny - 1 - j][k];
-          else ok = F[i][j] && S[ny - 1 - j][k];
+          // 第一角映射中，俯视图的纵向与左视图的横向都是 (max − 世界坐标)，即相对世界 Y 反向：
+          // 因此凡是用 Y 下标 j 去索引视图网格处，都必须做 ny−1−j 翻转（复审修正：此前 front-top
+          // 直接用 S[i][j]、top-left 直接用 F[i][j]，使 Y 向不对称形体的视觉壳被镜像，
+          // 导致这类真值被判为“超出支持范围”）。
+          // 视图局部坐标与世界坐标的对应（第一角映射）：
+          //   主视图 (x, H−z) → 纵向索引须用 nz−1−k；俯视图 (x, W−y) → ny−1−j；
+          //   左视图 (W−y, H−z) → 横向 ny−1−j、纵向 nz−1−k。
+          // 此前这些翻转缺失/不一致，使 Y 或 Z 向不对称形体的视觉壳被镜像，
+          // 真值因此被误判为“超出支持范围”（候选仍经严复验，不会产生伪候选）。
+          if (input.combo === 'front-top') ok = F[i][nz - 1 - k] && S[i][ny - 1 - j];
+          else if (input.combo === 'front-left') ok = F[i][nz - 1 - k] && S[ny - 1 - j][nz - 1 - k];
+          else ok = F[i][ny - 1 - j] && S[ny - 1 - j][nz - 1 - k];
           if (ok) { solid.cells.add(`${i},${j},${k}`); hullCells++; }
         }
       }
@@ -512,6 +576,55 @@ export function solveThirdView(input: SolverInput): SolverOutcome {
       }
     }
   }
+  // 3) 视觉壳上的矩形挖除体：切割面取自两个已知视图的真实线坐标（阶段13 第三轮）
+  if (hullSolid && !budgetExhausted) {
+    const n3: [number, number, number] = [nx, ny, nz];
+    const per: [Set<number>, Set<number>, Set<number>] = [new Set([0, nx]), new Set([0, ny]), new Set([0, nz])];
+    for (const pair of [[vA, gA] as const, [vB, gB] as const]) {
+      const [su, sv] = lineGridCoords(pair[1], pair[0], cell, n3);
+      const ax = viewGridAxes(pair[0]);
+      for (const c of su) per[ax.uAxis].add(c);
+      for (const c of sv) per[ax.vAxis].add(c);
+    }
+    const II = gridIntervals(per[0], nx), JJ = gridIntervals(per[1], ny), KK = gridIntervals(per[2], nz);
+    carve: for (const [x0, x1] of II) {
+      for (const [y0, y1] of JJ) {
+        for (const [z0, z1] of KK) {
+          if (outOfBudget()) { budgetExhausted = true; break carve; }
+          if (x0 === 0 && x1 === nx && y0 === 0 && y1 === ny && z0 === 0 && z1 === nz) continue;
+          const cells = new Set<string>();
+          let removed = 0;
+          for (const key of hullSolid.cells) {
+            const [i, j, k] = parseCellKey(key);
+            if (i >= x0 && i < x1 && j >= y0 && j < y1 && k >= z0 && k < z1) { removed++; continue; }
+            cells.add(key);
+          }
+          if (removed === 0 || cells.size === 0) continue;
+          const carved: CellSolid = { ...hullSolid, cells };
+          if (solidComponentCount(carved) !== 1) continue; // 不产生分离体
+          searched++;
+          if (outOfBudget()) { budgetExhausted = true; break carve; }
+          try {
+            const model = buildCellModel(carved);
+            if (!model.report.ok) continue;
+            const drawing = buildDrawing(cellModelToMesh(model));
+            tryCandidate(
+              'hull',
+              `视觉壳挖除盒（单元格 x ${x0}–${x1}, y ${y0}–${y1}, z ${z0}–${z1}）`,
+              null,
+              { x0, x1, y0, y1, z0, z1 },
+              drawing,
+              model.report.volumeCellsMm3,
+              null,
+            );
+          } catch {
+            /* 挖除后非法（空/非流形等）：跳过，不伪造候选 */
+          }
+        }
+      }
+    }
+  }
+
   const exhausted = !budgetExhausted;
 
   // 差异说明（相对首个候选）

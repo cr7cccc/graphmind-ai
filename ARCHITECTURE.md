@@ -201,3 +201,11 @@ TutorContext 只读聚合 Drawing2D/DraftPlan/用户状态/求解判定；TutorE
 - `app/solverRunner`：Worker 单例复用；`app/pages/*`：题库↔工作台↔练习↔记录以 `?problem=` 与 `load-problem` 串联，
   自测错因写入 `gm-quiz-misses` 并驱动教学助手的错误分析/学习建议分支。
 详见 REVIEW-15.md。
+
+## 二十一、阶段13 第三轮增补（0.17.0）
+
+- `engines/PracticeJudge`：参考线集合纳入中心线，评分改为加权覆盖（`LINE_WEIGHT` 常量对外导出，界面与测试共用）。
+- `engines/ProblemBank`：14 题（新增 GM-13 / GM-14 两个 `targetView=front` 案例，均由 top+left 反求）。
+- `core/arrange2d`：深度复核探针数随原子长度自适应（3–9）。
+- 组件层：删除未挂载的 `PracticePanel`；`ExerciseEngine` 作为阶段02 遗留的补图选择题生成器保留（仍由
+  `tests/phase02` 回归覆盖），当前 UI 的自测由 `ProblemBank.loadProblem` 的 quiz 提供，二者互不重复挂载。

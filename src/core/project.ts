@@ -67,9 +67,32 @@ function polylineLength(points: Vec3[], closed: boolean): number {
   return len;
 }
 
-export function classifyPolyline(mesh: SolidMesh, pl: Polyline3D, view: ViewId): ClassifiedPolylines {
+/**
+ * 采样步长（阶段13 复审第 3 项）：不再只用包围盒对角线的固定比例。
+ * 长边上被小特征切断的可见性区间，步长必须小于一半的最小特征长度，否则
+ * 遮挡边界会被“两端点同类”判定吞掉。这里用该视图所有特征折线的最短边长作为
+ * 最小特征尺度代理量，并以下限保底，避免极端模型导致采样爆炸。
+ */
+export function samplingStep(mesh: SolidMesh, polylines: Polyline3D[]): number {
+  const coarse = mesh.scale * 0.02;
+  let minEdge = Infinity;
+  for (const pl of polylines) {
+    const n = pl.points.length;
+    const segCount = pl.closed ? n : n - 1;
+    for (let i = 0; i < segCount; i++) {
+      const a = pl.points[i];
+      const b = pl.points[(i + 1) % n];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      if (len > 1e-9 && len < minEdge) minEdge = len;
+    }
+  }
+  const fine = isFinite(minEdge) ? minEdge * 0.5 : coarse;
+  return Math.min(coarse, Math.max(mesh.scale * 0.004, fine));
+}
+
+export function classifyPolyline(mesh: SolidMesh, pl: Polyline3D, view: ViewId, step?: number): ClassifiedPolylines {
   const dir = VIEW_DIRS[view];
-  const samples = samplePolyline(pl, mesh.scale * 0.02);
+  const samples = samplePolyline(pl, step ?? mesh.scale * 0.02);
   const flags = samples.map((p) => isPointVisible(mesh, p, dir));
   const m = samples.length;
   const segCount = pl.closed ? m : m - 1;

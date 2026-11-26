@@ -15,10 +15,10 @@
 | 分块 | 原始 | gzip | 说明 |
 | --- | --- | --- | --- |
 | index.html | 1.40 kB | 0.90 kB | — |
-| assets/index-*.js | 339.91 kB | 114.11 kB | 应用外壳 + 九大引擎 + 几何内核 |
+| assets/index-*.js | 345.73 kB | 116.46 kB | 应用外壳 + 九大引擎 + 几何内核（0.17.0 含挖除搜索与中心线派生） |
 | assets/vendor-three-*.js | 524.66 kB | 135.26 kB | three 0.170 + three-mesh-bvh（内核依赖 BufferGeometry/Ray/BVH） |
 | assets/vendor-react-*.js | 51.12 kB | 18.05 kB | react 19 + react-dom + router 7 |
-| assets/WorkbenchPage-*.js | 70.70 kB | 24.95 kB | 工作台路由分块（0.15.0 含题库题面与助手错因接线） |
+| assets/WorkbenchPage-*.js | 70.70 kB | 24.95 kB | 工作台路由分块（含题库题面与助手错因接线） |
 | assets/ModelViewer-*.js | 52.46 kB | 15.05 kB | 三维查看器 UI 分块 |
 | assets/RecognizePage-*.js | 18.53 kB | 8.31 kB | 识别校正 |
 | assets/PracticePage-*.js | 16.47 kB | 6.67 kB | 绘图练习 |
@@ -88,3 +88,22 @@
 2. 求解 Worker 分块自带引擎副本（约 66 KB gzip），首次求解才下载。
 3. 帧率与加载数据来自 headless 模拟环境，不代表真机；Lighthouse 未运行。
 4. 几何缓存容量 12（题库 12 题 + 候选载入），超出后按 LRU 淘汰；跨设备同步仍未实现（需账号体系）。
+
+## 10. 公网 HTTPS 线上实测（0.17.0，站点已按授权切为 public）
+
+工具：`node scripts/verify-live.mjs`（headless Edge 真实浏览器直连线上域名，非本地 preview）。
+
+| 指标 | 实测值 | 说明 |
+| --- | --- | --- |
+| TTFB（首字节） | 186ms | 线上域名，本机出口带宽；两次运行 229ms / 186ms |
+| FCP | 536ms | 首屏内容绘制（含首页真实统计渲染） |
+| DOMContentLoaded | 430ms | |
+| load | 444ms | |
+| 首屏请求数 / 传输量 | 5 个 / 297 KB | index.html + index/css + vendor-react + vendor-three + 空闲预热的 WorkbenchPage |
+| 首屏是否加载三维与其他路由分块 | 否 | ModelViewer / Recognize / Practice / Solver / solver.worker 均未出现 |
+| 7 个深链（含 `?problem=GM-06`） | 全部 200 且渲染 | 公网 SPA 回退生效；curl 需带 `Accept: text/html`，否则回 404 |
+| 线上求解 | status=unique、穷尽 true、走后台线程 | 与本地 perf14 一致，证明 Worker 在公网产物中正常装配 |
+| 线上 390×844（dpr3, touch） | 无横向溢出（390/390），四面板切换器可用 | |
+| 线上控制台 | 0 错误 | |
+
+未测：真机 iPhone Safari / macOS Safari（本机无该内核），Lighthouse / 慢网节流仍未运行。

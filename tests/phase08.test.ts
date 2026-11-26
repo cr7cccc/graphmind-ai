@@ -21,13 +21,15 @@ function memoryBackend(): StorageBackend {
   };
 }
 
-test('题库规模与分层：12 题，基础/进阶/挑战 各 4，编号唯一', () => {
-  assert.equal(BANK.length, 12);
-  for (const tier of ['基础', '进阶', '挑战'] as const) {
-    assert.equal(BANK.filter((p) => p.tier === tier).length, 4, tier);
-  }
-  assert.equal(new Set(BANK.map((p) => p.id)).size, 12);
-  assert.equal(new Set(BANK.map((p) => p.name)).size, 12);
+test('题库规模与分层：14 题（基础4/进阶5/挑战5），编号唯一，且含“补画主视图”训练', () => {
+  assert.equal(BANK.length, 14);
+  assert.equal(BANK.filter((p) => p.tier === '基础').length, 4);
+  assert.equal(BANK.filter((p) => p.tier === '进阶').length, 5);
+  assert.equal(BANK.filter((p) => p.tier === '挑战').length, 5);
+  assert.equal(new Set(BANK.map((p) => p.id)).size, 14);
+  assert.equal(new Set(BANK.map((p) => p.name)).size, 14);
+  // 复审项：原 12 题无一是“补画主视图”，现至少 2 题
+  assert.ok(BANK.filter((p) => p.targetView === 'front').length >= 2, '必须有补画主视图的题');
 });
 
 test('题型边界：全部为轴对齐单元规格，不含曲面/斜面/圆柱', () => {
@@ -43,13 +45,13 @@ test('几何互不重复：12 题标准模型签名两两不同（禁止改名�
     const loaded = loadProblem(p);
     return geoSignature(loaded.answer) + '@' + p.specId + '@' + JSON.stringify(p.params);
   });
-  assert.equal(new Set(sigs).size, 12);
+  assert.equal(new Set(sigs).size, 14);
   // 同规格不同参数也须几何不同
   const geoOnly = BANK.map((p) => {
     const d = loadProblem(p).drawing;
     return (['front', 'top', 'left'] as const).map((v) => geoSignature(extractView(d, v))).join('|');
   });
-  assert.equal(new Set(geoOnly).size, 12);
+  assert.equal(new Set(geoOnly).size, 14);
 });
 
 test('逐题验证：模型审计、答案=标准投影、动画末帧=答案、步骤覆盖、自测恰一正确', () => {
@@ -89,7 +91,7 @@ test('挑战案例：GM-11 多解（multiple）、GM-12 信息不足（insuffici
 });
 
 test('其余挑战/进阶题求解器判定唯一（答案一致性交叉验证）', () => {
-  for (const id of ['GM-05', 'GM-06', 'GM-07', 'GM-08', 'GM-09', 'GM-10']) {
+  for (const id of ['GM-05', 'GM-06', 'GM-07', 'GM-08', 'GM-09', 'GM-10', 'GM-13', 'GM-14']) {
     const loaded = loadProblem(BANK.find((p) => p.id === id)!);
     assert.equal(loaded.solver?.status, 'unique', `${id} 应唯一`);
     const cand = loaded.solver!.candidates[0];
@@ -99,7 +101,7 @@ test('其余挑战/进阶题求解器判定唯一（答案一致性交叉验证�
 
 test('分类/搜索/难度筛选/随机练习', () => {
   assert.equal(filterBank({ tier: '基础' }).length, 4);
-  assert.equal(filterBank({ tier: '挑战' }).length, 4);
+  assert.equal(filterBank({ tier: '挑战' }).length, 5);
   assert.ok(filterBank({ query: '隐藏线' }).length >= 3);
   assert.ok(filterBank({ query: 'GM-10' }).length === 1);
   assert.equal(filterBank({ query: '不存在的关键词xyz' }).length, 0);

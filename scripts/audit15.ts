@@ -20,7 +20,7 @@ import { BANK, loadProblem } from '../src/engines/ProblemBank';
 import { judgePractice } from '../src/engines/PracticeJudge';
 import type { RawSeg } from '../src/core/normalize2d';
 import { writeFileSync } from 'node:fs';
-import { buildCellModel, cellModelToMesh, cellModelToDrawing, cellCount, createSolid, fillBox, solidComponentCount } from '../src/cells';
+import { buildCellModel, cellModelToMesh, cellModelToDrawing, cellCount, createSolid, fillBox, carveBox, solidComponentCount } from '../src/cells';
 
 type MeshLike = { positions: Float32Array; triangles: Uint32Array; scale: number };
 
@@ -127,12 +127,13 @@ function oracleVisible(mesh: MeshLike, p: Vec3, dir: Vec3): boolean | null {
 }
 
 /* ============ 独立 2D 线段比对（采样覆盖，不复用 geoSignature 量化） ============ */
-type Seg = { a: Point2; b: Point2; type: 'visible' | 'hidden' };
+type Seg = { a: Point2; b: Point2; type: 'visible' | 'hidden' | 'center' };
 
 function segsOf(g: ViewGraphic, off: Point2 = { x: 0, y: 0 }): Seg[] {
   const s: Seg[] = [];
   for (const st of g.strokes) {
-    if (st.type === 'center') continue;
+    // 0.17.0 起中心线按权重计入判题，故复核脚本也必须把中心线视为“规范作答的一部分”
+    if (st.type !== 'visible' && st.type !== 'hidden' && st.type !== 'center') continue;
     const n = st.points.length;
     const sc = st.closed ? n : n - 1;
     for (let i = 0; i < sc; i++) {
@@ -510,7 +511,7 @@ function main() {
   out(`- 布局违规 ${rLayout}；退化/重合违规 ${rStroke}`);
   out('');
 
-  out(`## ⑦ 求解器对随机真值的召回（前 6 个随机模型）`);
+  out(`## ⑦ 求解器对随机占用多胞体的召回（前 6 个；**超出受支持范围的压力测试**，教材型基准见 scripts/audit15-recall.ts）`);
   const s2 = auditSolver(rs.slice(0, 6).map((x) => ({ name: x.name, drawing: x.drawing })), 'front-top');
   for (const r of s2.rows) out(r);
   out(`  小计：通过独立复核 ${s2.sound} / 未通过 ${s2.unsound}；含真解 ${s2.recall}/6`);

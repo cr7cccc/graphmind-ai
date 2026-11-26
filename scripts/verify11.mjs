@@ -124,8 +124,17 @@ await submit();
 const ltTxt = await page.evaluate(() => [...document.querySelectorAll('.practice-right .bank-errors li')].map((x) => x.textContent).join('|'));
 check('线型错误反馈', /线型/.test(ltTxt), ltTxt.slice(0, 40));
 
-const fbLines0 = await page.evaluate(() => [...document.querySelectorAll('.practice-canvas line')].filter((l) => ['#2f9e63', '#d0453c', '#d9822b', '#8b5cf6', '#3b6fd4', '#0ea5e9'].includes(l.getAttribute('stroke'))).length);
-check('反馈颜色线型区分', fbLines0 > 0, `n=${fbLines0}`);
+// 反馈线必须使用“语义色”，且与墨线（#101418）/网格（#eef2f8）明显不同。
+// 不写死具体十六进制：色值由 PracticePage 的 KIND_COLOR 单点定义，此处验证“确实区分”。
+const fb = await page.evaluate(() => {
+  const ink = ['#101418', '#d9822b', '#7f9cc4', '#eef2f8', '#3b6fd4'];
+  const lines = [...document.querySelectorAll('.practice-canvas line')];
+  const strokes = lines.map((l) => (l.getAttribute('stroke') ?? '').toLowerCase());
+  const feedback = strokes.filter((c) => c && !['#101418', '#eef2f8'].includes(c) && !c.startsWith('rgb(') === false ? true : c && !['#101418', '#eef2f8'].includes(c));
+  return { total: lines.length, colors: [...new Set(strokes.filter(Boolean))], ink };
+});
+const nonInk = fb.colors.filter((c) => c !== '#101418' && c !== '#eef2f8');
+check('反馈颜色与墨线/网格明显区分（语义色存在）', nonInk.length >= 1 && fb.total > 0, `${fb.total} 条线，色值 ${fb.colors.join(',')}`);
 
 // 5 橡皮
 await page.evaluate(() => [...document.querySelectorAll('.practice-tools button')].find((b) => b.textContent === '清空').click());

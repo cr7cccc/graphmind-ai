@@ -219,7 +219,7 @@ const rec = await page.evaluate(() => {
 });
 check('学习记录出现真实“绘图练习”记录（与练习页同一存储）', rec.hasDraw && /1 次提交/.test(rec.drawText), rec.drawText);
 check('记录条目可回练习/工作台（闭环）', rec.links.some((h) => /^\/practice\?problem=GM-/.test(h ?? '')) && rec.links.some((h) => /^\/workbench\?problem=GM-/.test(h ?? '')), rec.links.join(','));
-check('学习记录含题库进度真实计数', rec.hasBank && /已看 \d+\/12 题/.test(rec.bankText), rec.bankText);
+check('学习记录含题库进度真实计数', rec.hasBank && /已看 \d+\/\d+ 题/.test(rec.bankText), rec.bankText);
 
 check('控制台无错误', errors.length === 0, errors.slice(0, 3).join(' | '));
 

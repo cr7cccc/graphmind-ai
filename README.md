@@ -27,7 +27,7 @@ React 单页应用（BrowserRouter），六个页面：
 
 - **首页**：痛点→能力映射、核心学习流程、真实统计。
 - **智能绘图工作台**：左（题目/知识点/数据源/读图反求）· 中（三维模型）· 右（标准三视图）· 底（教学步骤条 + 播放控制）四区布局。
-- **交互题库（阶段08）**：12 道原创例题（基础/进阶/挑战 4/4/4），模型·视图·答案·动画统一引擎实时生成；分类/搜索/难度筛选/随机练习/自测与学习进度；含多解与信息不足挑战案例；GM-10 内腔为现场演示案例。
+- **交互题库（阶段08，0.17.0 扩至 14 题）**：14 道原创例题（基础 4 / 进阶 5 / 挑战 5，含 2 道补画主视图），模型·视图·答案·动画统一引擎实时生成；分类/搜索/难度筛选/随机练习/自测与学习进度；含多解与信息不足挑战案例；GM-10 内腔为现场演示案例。
 - **学习记录**：本机计分环、分模型正确率、答题历史、偏好设置。
 - **帮助**：使用指南、工程图学速查、限制如实说明与路线图。
 - **求解工作台**：已知两视图 → 视觉壳可行域 + 受限候选搜索 + 重投影验证 → 第三视图与三维候选；多解显式列出、可补充尺寸/特征约束缩小范围；未穷尽不宣称唯一。
@@ -71,7 +71,7 @@ React 单页应用（BrowserRouter），六个页面：
 npm install
 npm run dev        # 开发服务器 http://127.0.0.1:5173
 npm run build      # 类型检查 + 生产构建 → dist/
-npm test           # 引擎与几何内核数学验证（node:test，135 项）
+npm test           # 引擎与几何内核数学验证（node:test，139 项）
 npm run typecheck  # tsc --noEmit
 node scripts/verify04.mjs  # 三维交互浏览器实测（需 dev server；headless Edge + SwiftShader，23 项）
 node scripts/verify05.mjs  # 三视图投影浏览器实测（14 项：标注/线型/SVG/联动/同步）
@@ -86,9 +86,11 @@ node scripts/verify12.mjs  # 视觉/可访问性/UX 实测（14 项）
 node scripts/verify13.mjs  # 首页 Hero 与工程图网格画布专项验收（16 项）
 node scripts/verify14.mjs  # 跨设备视口矩阵实测（13 项：390/横屏/768/1440 + 触控/缩放）
 node scripts/verify15.mjs  # 学习闭环·讲解真实性·导出规范专项实测（20 项）
-npx tsx scripts/audit15.ts # 独立复核：自写射线求交 oracle + 随机压力 + 求解召回 + 判题变形
+npx tsx scripts/audit15.ts # 独立复核：自写射线求交 oracle + 随机压力 + 求解 soundness + 判题变形
+npx tsx scripts/audit15-recall.ts # 求解器教材型召回基准（三种视图组合，含伪候选检查）
 npm run build && npm run preview &  # 生产包服务
 node scripts/perf14.mjs    # 生产构建性能实测（11 项：分块/传输/缓存/帧率/Worker/弱网重试）
+node scripts/verify-live.mjs # 公网 HTTPS 线上验收（19 项：深链/功能/移动端/控制台，需已发布）
 ```
 
 ### 跨设备验收状态
@@ -98,7 +100,8 @@ node scripts/perf14.mjs    # 生产构建性能实测（11 项：分块/传输/�
 | Windows（Chromium/Edge，1440×900 桌面） | 已实测（verify04–14 + perf14） |
 | 移动视口模拟（390×844、844×390、768×1024，触控与缩放） | 已实测（verify14） |
 | 生产包传输/缓存/分块/主线程阻塞 | 已实测（perf14，本地 preview） |
-| 算法正确性独立复核（自写射线求交 oracle + 随机多胞体压力 + 求解召回） | 已实测（`npx tsx scripts/audit15.ts`，原始输出 ARTIFACTS_audit15.txt） |
+| 算法正确性独立复核（自写射线求交 oracle + 随机多胞体压力 + 求解 soundness/召回） | 已实测（`audit15.ts` / `audit15-recall.ts`，原始输出 ARTIFACTS_audit15.txt、ARTIFACTS_recall.txt） |
+| 公网 HTTPS 线上功能验收（深链、Worker、中心线、移动端、控制台） | 已实测（`node scripts/verify-live.mjs` 19/19，站点已按授权切为 public） |
 | 严格复审报告（缺陷-证据-严重度-成本-风险 + 未修清单） | 见 REVIEW-15.md |
 | **真机 iPhone Safari** | **未测**（本机为 Windows，无 iOS 设备）；需真机复核 PERFORMANCE.md §7 清单 |
 | **真机 macOS Safari** | **未测**；同上 |

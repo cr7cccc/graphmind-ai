@@ -41,13 +41,20 @@ export interface JudgeOptions {
 function segsOf(g: ViewGraphic): NormSeg[] {
   const raw: RawSeg[] = [];
   for (const s of g.strokes) {
-    if (s.type === 'center') continue; // 中心线为基准标注，不计入绘图判分
+    if (s.type !== 'visible' && s.type !== 'hidden' && s.type !== 'center') continue;
     const n = s.points.length;
     const sc = s.closed ? n : n - 1;
-    for (let i = 0; i < sc; i++) raw.push({ a: s.points[i], b: s.points[(i + 1) % n], type: s.type === 'hidden' ? 'hidden' : 'visible' });
+    for (let i = 0; i < sc; i++) raw.push({ a: s.points[i], b: s.points[(i + 1) % n], type: s.type });
   }
   return normalizeStudent(raw, 0.3);
 }
+
+/**
+ * 权重（阶段13 复审第二轮）：GB/T 17450 要求孔、槽等对称要素必须画细点画线，
+ * 因此中心线参与判分；但它不是形体轮廓，权重低于粗实线/虚线，避免学生因
+ * 忘记一条辅助性图线而被大幅扣分。
+ */
+export const LINE_WEIGHT: Record<'visible' | 'hidden' | 'center', number> = { visible: 1, hidden: 1, center: 0.35 };
 
 /**
  * 判题内核（阶段13 复审后重写为“逐点覆盖”模型）：
@@ -110,6 +117,8 @@ interface RefLineStat {
   covering: number[];
 }
 
+
+
 /** 对某个允许答案的整体评价（选出最贴合答案与最终判定共用同一套规则，避免两处标准不一致） */
 function evaluateAnswer(ref: NormSeg[], student: NormSeg[], sPts: Point2[][], tol: number) {
   const rPtsAll = ref.map(samplePts);
@@ -135,14 +144,16 @@ function evaluateAnswer(ref: NormSeg[], student: NormSeg[], sPts: Point2[][], to
     void ri;
     return { cov, same, diff, covering };
   });
-  let correct = 0, linetype = 0, coveredCount = 0;
-  stats.forEach((s) => {
-    if (s.cov < COVER_FRAC) return;
+  let correct = 0, linetype = 0, coveredCount = 0, weight = 0, earned = 0;
+  stats.forEach((st, ri) => {
+    const w = LINE_WEIGHT[ref[ri].type] ?? 1;
+    weight += w;
+    if (st.cov < COVER_FRAC) return;
     coveredCount++;
-    if (s.diff > s.same) linetype++; else correct++;
+    if (st.diff > st.same) linetype++; else { correct++; earned += w; }
   });
   const stray = student.filter((_, si) => !used.has(si)).length;
-  return { rPtsAll, used, stats, correct, linetype, coveredCount, stray };
+  return { rPtsAll, used, stats, correct, linetype, coveredCount, stray, weight, earned };
 }
 
 export function judgePractice(studentRaw: RawSeg[], answers: ViewGraphic[], opts: JudgeOptions): JudgeResult {
@@ -160,7 +171,7 @@ export function judgePractice(studentRaw: RawSeg[], answers: ViewGraphic[], opts
   const evals = refs.map((r) => evaluateAnswer(r, student, sPts, tol));
   evals.forEach((e, i) => {
     const denom = Math.max(1, refs[i].length);
-    const key = [e.correct / denom, e.coveredCount / denom, -e.stray / denom];
+    const key = [denom ? e.earned / Math.max(1e-9, e.weight) : 0, e.coveredCount / denom, -e.stray / denom];
     const cmp = key[0] - bestKey[0] || key[1] - bestKey[1] || key[2] - bestKey[2];
     if (refs[i].length === 0 || cmp < 0) return;
     if (bestKey[0] === -Infinity || cmp > 0) { bestKey = key; best = i; }
@@ -175,9 +186,12 @@ export function judgePractice(studentRaw: RawSeg[], answers: ViewGraphic[], opts
   ref.forEach((R, ri) => {
     const { cov, same, diff } = refStats[ri];
     if (cov < COVER_FRAC) {
+      const name = R.type === 'hidden' ? '虚线（被遮挡棱边）' : R.type === 'center' ? '细点画线（对称中心线）' : '粗实线（可见轮廓）';
       items.push({
         kind: 'missing', a: R.a, b: R.b, type: R.type,
-        reason: `缺失${R.type === 'hidden' ? '虚线（被遮挡棱边）' : '粗实线（可见轮廓）'}：该线仅 ${Math.round(cov * 100)}% 长度被你的图线覆盖（需 ≥${Math.round(COVER_FRAC * 100)}%），补画整条线。`,
+        reason: R.type === 'center'
+          ? `缺对称中心线：孔/槽等对称要素按 GB/T 17450 必须画细点画线（你的覆盖仅 ${Math.round(cov * 100)}%）。中心线权重 ${LINE_WEIGHT.center}，不影响轮廓得分主体。`
+          : `缺失${name}：该线仅 ${Math.round(cov * 100)}% 长度被你的图线覆盖（需 ≥${Math.round(COVER_FRAC * 100)}%），补画整条线。`,
       });
       return;
     }
@@ -185,7 +199,7 @@ export function judgePractice(studentRaw: RawSeg[], answers: ViewGraphic[], opts
       linetype++;
       items.push({
         kind: 'linetype', a: R.a, b: R.b, type: R.type,
-        reason: `几何位置正确但线型错误：应为${R.type === 'hidden' ? '虚线（被遮挡棱边）' : '粗实线（可见轮廓）'}，你画成了另一种线型。`,
+        reason: `几何位置正确但线型错误：应为${R.type === 'hidden' ? '虚线（被遮挡棱边）' : R.type === 'center' ? '细点画线（对称中心线）' : '粗实线（可见轮廓）'}，你画成了另一种线型。`,
       });
     } else {
       correct++;
@@ -233,13 +247,16 @@ export function judgePractice(studentRaw: RawSeg[], answers: ViewGraphic[], opts
 
   const counts: Record<JudgeItem['kind'], number> = { correct, missing: 0, extra: 0, position: 0, linetype, projection: 0 };
   for (const it of items) if (it.kind !== 'correct' && it.kind !== 'linetype') counts[it.kind]++;
-  const score = ref.length > 0 ? Math.min(100, Math.round((correct / ref.length) * 100)) : 0;
+  const totalWeight = ev.weight || ref.length || 1;
+  const earnedWeight = ev.earned;
+  const score = ref.length > 0 ? Math.min(100, Math.round((earnedWeight / totalWeight) * 100)) : 0;
 
   const boundaryNote = opts.exhaustive === false
     ? `判断边界：本题为多解题，评分仅对照已验证的 ${answers.length} 个候选答案集合；搜索未穷尽所有解，集合外的结构不被直接否定，需补充约束或人工复核。`
     : null;
 
-  const basis = `评分依据（公开）：判为正确的参考线 ${correct} / 参考线总数 ${ref.length} = ${score} 分；线型错误 ${linetype}、缺失 ${counts.missing}、多余 ${counts.extra}、位置尺寸 ${counts.position}、投影对应 ${counts.projection}。判题模型：参考线采样点覆盖比例 ≥${Math.round(COVER_FRAC * 100)}%（垂直容差 ${tol}mm、位置容差 ${posTol}mm）；绘制顺序、重复描线、中途抬笔不影响判定。`;
+  const centerRefs = ref.filter((R) => R.type === 'center').length;
+  const basis = `评分依据（公开）：加权覆盖 ${earnedWeight.toFixed(2)} / 总权重 ${totalWeight.toFixed(2)} = ${score} 分（粗实线与虚线权重 1，中心线权重 ${LINE_WEIGHT.center}）；判为正确的参考线 ${correct}/${ref.length}，其中中心线 ${ref.filter((R) => R.type === 'center').length}/${centerRefs}；线型错误 ${linetype}、缺失 ${counts.missing}、多余 ${counts.extra}、位置尺寸 ${counts.position}、投影对应 ${counts.projection}。判题模型：参考线采样点覆盖比例 ≥${Math.round(COVER_FRAC * 100)}%（垂直容差 ${tol}mm、位置容差 ${posTol}mm）；绘制顺序、重复描线、中途抬笔不影响判定。`;
 
   return { score, items, counts, matchedAnswer: best, boundaryNote, basis, referenceCount: ref.length, studentCount: student.length };
 }

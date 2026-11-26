@@ -1502,3 +1502,36 @@ body[data-gm-fullscreen="1"] .topbar, body[data-gm-fullscreen="1"] .footer { dis
 
 /* 数值与单位之间留窄空格（中文排版） */
 .param-unit { margin-left: 0.16em; color: var(--site-muted); font-size: 0.92em; }
+
+/* ===== 阶段13 第二轮复审：语义色收敛为令牌（此前 10 个近似裸 hex 散落各处） =====
+   取值原则：在白底（工程画布/浅色页面）上对比度 ≥4.5:1，暗色主题下改用同色相亮色。 */
+:root {
+  --ok: #15803d;
+  --danger: #b91c1c;
+  --warn: #b45309;
+  --info: #1d4ed8;
+  --info-cyan: #0369a1;
+  --violet: #6d28d9;
+  --star: #9a6512;
+}
+[data-theme="dark"] {
+  --ok: #4ade80;
+  --danger: #f87171;
+  --warn: #fbbf24;
+  --info: #93c5fd;
+  --info-cyan: #67e8f9;
+  --violet: #c4b5fd;
+  --star: #f0b429;
+}
+
+/* 令牌化覆盖：把此前散落的裸语义色统一收敛（同名元素一次性重写，避免 10 个近似色并存） */
+.ok-text { color: var(--ok); }
+.no-text { color: var(--danger); }
+.solve-banner.unique { background: color-mix(in srgb, var(--ok) 12%, transparent); border-color: var(--ok); }
+.solve-banner.multiple { background: color-mix(in srgb, var(--warn) 14%, transparent); border-color: var(--warn); }
+.solve-banner.contradiction, .solve-banner.insufficient, .solve-banner.unsupported, .solve-banner.timeout {
+  background: color-mix(in srgb, var(--danger) 12%, transparent); border-color: var(--danger);
+}
+.quiz-opt.correct { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 10%, transparent); }
+.quiz-opt.wrong { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.difficulty, .m-dots, .tier-badge.stars { color: var(--star); font-size: 12px; }

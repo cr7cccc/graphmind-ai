@@ -17,15 +17,15 @@ page.on('pageerror', (e) => errors.push(String(e)));
 await page.goto('http://127.0.0.1:5173/problems', { waitUntil: 'networkidle0', timeout: 60000 });
 await page.waitForSelector('.bank-card', { timeout: 20000 });
 
-// 1 12 题
+// 1 14 题
 const n = await page.evaluate(() => document.querySelectorAll('.bank-card').length);
-check('题库 12 题渲染', n === 12, `n=${n}`);
+check('题库 14 题渲染', n === 14, `n=${n}`);
 
 // 2 难度筛选
 await page.evaluate(() => [...document.querySelectorAll('.bank-toolbar .seg-btn')].find((b) => b.textContent === '挑战').click());
 await sleep(300);
 const n3 = await page.evaluate(() => document.querySelectorAll('.bank-card').length);
-check('挑战筛选 4 题', n3 === 4, `n=${n3}`);
+check('挑战筛选 5 题', n3 === 5, `n=${n3}`);
 await page.evaluate(() => [...document.querySelectorAll('.bank-toolbar .seg-btn')].find((b) => b.textContent === '全部').click());
 await sleep(300);
 

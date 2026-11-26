@@ -1,14 +1,34 @@
 # PROJECT_STATE — GraphMind AI
 
-## 当前状态：参赛候选版本第二轮严格复审完成（0.16.0）— 已修复并验证
+## 当前状态：参赛候选版本第三轮复审完成（0.17.0）— 已修复、已公网验收
 
-站点：`GraphMind AI 智绘`（Qoder Sites；0.16.0 已发布验证 published:true，publishOperation `01a213af-d6c8-7dd6-b0b6-bd34f0768a19` succeeded/committed:true，actionId `8c5b623b-469b-4d7f-ab40-31e6e54944e3`；0.15.0 亦 succeeded）
-访问策略：当前 `private`（账户/组织内可见），匿名直连 `https://graphmind-ai-tfl35528vdc.qoder.zone` 返回 401；
-如需评审团公网直接访问，需明确授权后切换为 `public`（该模式要求确认，本阶段未擅自更改）。
-版本：0.16.0
-检查点：git 提交 `phase-13` → `review-15` → `review-15b`
+站点：`GraphMind AI 智绘`（Qoder Sites；0.16.0 published:true，publishOperation `01a213af-d6c8-7dd6-b0b6-bd34f0768a19`；0.17.0 见下方发布记录）
+访问策略：**已按授权切换为 public**（`auth_integration_status: not_required`），匿名 HTTPS 直连 200，深链由 SPA 回退提供。
+线上地址：`https://graphmind-ai-tfl35528vdc.qoder.zone`（public，可直接访问；注意 curl 需带 `Accept: text/html` 才能命中 SPA 回退，浏览器天然满足）。
+版本：0.17.0
+检查点：git 提交 `phase-13` → `review-15` → `review-15b` → `review-15c`
 复审报告：[REVIEW-15.md](./REVIEW-15.md) · 性能：[PERFORMANCE.md](./PERFORMANCE.md) · 设计：[DESIGN.md](./DESIGN.md) · 练习：[PRACTICE.md](./PRACTICE.md) · 求解：[SOLVER.md](./SOLVER.md)
-实测脚本：verify04..verify15 + perf14（生产包性能）+ audit15（独立复核）
+实测脚本：verify04..verify15、verify-live（公网）、perf14（性能）、audit15（独立复核）、audit15-recall（求解召回）
+
+## 已完成（复审 0.17.0 增量 · 第三轮）
+
+- 中心线计入判分（`LINE_WEIGHT` 粗实线/虚线 1、中心线 0.35，分数改为加权覆盖率），消除“图上要求画、判分不算”的自相矛盾。
+- 题库 12 → 14 题：新增 GM-13（带方孔底板补主视图）、GM-14（封闭内腔补主视图），补上“补画主视图”这一课堂主线训练；
+  分层 4/5/5，逐题校验自测恰一正确、干扰项互异、求解 unique 且缺失视图=标准答案。
+- `arrange2d` 深度复核探针数随原子长度自适应（3–9），消除长原子中间窄遮挡带漏检；
+  采样步长自适应方案实测会破坏曲面容差带不变量，已回退并如实记录（不假装改进）。
+- 语义色收敛为 `--ok/--danger/--warn/--info/--info-cyan/--violet/--star` 令牌（含暗色变体），
+  练习反馈线色改为白底 ≥3:1；删除从未挂载的 `PracticePanel.tsx` 与我新加令牌层里的死 selector。
+- **求解器两个真实缺陷**：①视觉壳轴序镜像（第一角映射下 `F[i][k]`/`S[i][j]` 缺 `n−1−idx` 翻转，
+  使 Y/Z 向不对称形体的可行域变成镜像体，真值被误报 unsupported）；②缺少“任意位置挖除体”搜索。
+  新增**线坐标反演挖除搜索**（候选切割面取自两视图真实线坐标）并纠正三组轴序后，
+  教材型基准召回 0% → **75%/83%/83%**（三种视图组合），伪候选 0；随机多腔多胞体仍 0/6（超范围，如实报 unsupported）。
+- 一次失败的尝试已回退：可见性采样步长按最小特征自适应会破坏 `slotted-cylinder` 容差带不变量（5 项测试失败），
+  只保留低风险的深度复核探针自适应。
+- 已按授权把站点访问策略切换为 **public**，并完成公网验收（`scripts/verify-live.mjs` 19 项：
+  TTFB 186ms / FCP 536ms / 传输 297KB / 深链全 200 / 线上求解走 Worker / 390px 无溢出 / 控制台无错误）。
+- 修正自己两处错误结论：48 个“准重合点”实为虚线端点落在可见轮廓上（正常 GB 画法）；
+  “e2 因同签名被去重”系我用错签名脚本所致。
 
 ## 已完成（复审 0.16.0 增量 · 第二轮）
 

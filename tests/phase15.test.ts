@@ -16,15 +16,16 @@ import { VIEW_DIRS } from '../src/core/edges';
 import { isPointVisible } from '../src/core/solid';
 import { buildDraftPlan } from '../src/core/draftplan';
 import type { Stroke2D, Vec3, ViewId } from '../src/core/types';
-import { judgePractice } from '../src/engines/PracticeJudge';
+import { judgePractice, LINE_WEIGHT } from '../src/engines/PracticeJudge';
 import { BANK, loadProblem } from '../src/engines/ProblemBank';
 import { geoSignature } from '../src/engines/ThirdViewSolver';
-import type { ViewGraphic } from '../src/core/exercise';
 import type { RawSeg } from '../src/core/normalize2d';
 import { runSelfTest } from '../src/core/selftest';
 import { APP_VERSION, SELFTEST_ITEM_COUNT } from '../src/core/version';
 import { readFileSync } from 'node:fs';
-import { buildCellModel, cellModelToMesh, cellModelToDrawing, cellCount, createSolid, fillBox, solidComponentCount } from '../src/cells';
+import { buildCellModel, cellModelToMesh, cellModelToDrawing, cellCount, createSolid, fillBox, carveBox, solidComponentCount } from '../src/cells';
+import { solveThirdView } from '../src/engines/ThirdViewSolver';
+import { extractView, type ViewGraphic } from '../src/core/exercise';
 
 /* ---------------- 测试用随机单元体（与产品同一管线） ---------------- */
 function seeded(seed: number) {
@@ -175,10 +176,10 @@ function answerSegs(id: string): RawSeg[] {
 function graphicSegs(g: { strokes: Stroke2D[] }): RawSeg[] {
   const out: RawSeg[] = [];
   for (const s of g.strokes) {
-    if (s.type === 'center') continue;
+    if (s.type !== 'visible' && s.type !== 'hidden' && s.type !== 'center') continue;
     const n = s.points.length;
     const sc = s.closed ? n : n - 1;
-    for (let i = 0; i < sc; i++) out.push({ a: s.points[i], b: s.points[(i + 1) % n], type: s.type === 'hidden' ? 'hidden' : 'visible' });
+    for (let i = 0; i < sc; i++) out.push({ a: s.points[i], b: s.points[(i + 1) % n], type: s.type });
   }
   return out;
 }
@@ -352,4 +353,151 @@ test('题库干扰项：每题恰一正确 + 3 个互异错因，全库覆盖 �
     assert.equal(sSet.size, 3, `${p.id} 干扰项彼此重复`);
   }
   assert.ok(labels.size >= 6, `全库错因类别仅 ${labels.size} 类（要求 ≥6）：${[...labels].join('、')}`);
+});
+
+test('中心线判分：GB 对称要素计入评分且权重低于轮廓线', () => {
+  const p = BANK.find((x) => x.id === 'GM-06')!; // 带方孔底板：含贯通方孔 → 有对称中心线
+  const ref = loadProblem(p).answer;
+  const withCenter = ref.strokes.filter((s) => s.type === 'center').length;
+  assert.ok(withCenter >= 1, `GM-06 标准答案应含中心线（实得 ${withCenter}）`);
+  const all = graphicSegs(ref);
+  const full = judgePractice(all, [ref], { targetView: p.targetView, exhaustive: true });
+  assert.equal(full.score, 100, '含中心线的完整作答应满分');
+
+  // 去掉中心线：必须被扣分，且扣分不超过中心线权重上限
+  const noCenter = all.filter((s) => s.type !== 'center');
+  const r2 = judgePractice(noCenter, [ref], { targetView: p.targetView, exhaustive: true });
+  assert.ok(r2.score < 100, `漏画中心线未被扣分（仍为 ${r2.score}）`);
+  const centerCount = ref.strokes.filter((s) => s.type === 'center').length;
+  const maxLoss = (centerCount * LINE_WEIGHT.center) / (centerCount * LINE_WEIGHT.center + (all.length - centerCount)) * 100;
+  assert.ok(100 - r2.score <= Math.ceil(maxLoss) + 1, `扣分 ${100 - r2.score} 超过中心线权重上限 ${maxLoss.toFixed(1)}`);
+  const missCenter = r2.items.filter((i) => i.kind === 'missing' && i.type === 'center');
+  assert.ok(missCenter.length >= 1 && /对称中心线/.test(missCenter[0].reason), '缺失项需点名“对称中心线”并给出依据');
+
+  // 把中心线位置画成粗实线：必须判为线型错误
+  const asSolid = all.map((s) => (s.type === 'center' ? { ...s, type: 'visible' as const } : s));
+  const r3 = judgePractice(asSolid, [ref], { targetView: p.targetView, exhaustive: true });
+  assert.ok(r3.counts.linetype >= 1, '中心线误画粗实线未被判出');
+});
+
+/* ============ 第三轮：视觉壳矩形挖除搜索（线坐标反演） ============ */
+
+function carvedSolid(cfg: { nx: number; ny: number; nz: number; box: [number, number, number, number, number, number] }) {
+  const s = createSolid('c', '挖除体', { nx: cfg.nx, ny: cfg.ny, nz: cfg.nz }, 10);
+  fillBox(s, [0, 0, 0], [cfg.nx, cfg.ny, cfg.nz]);
+  const [x0, y0, z0, x1, y1, z1] = cfg.box;
+  carveBox(s, [x0, y0, z0], [x1, y1, z1]);
+  const model = buildCellModel(s);
+  if (!model.report.ok) throw new Error(`审计未通过：${model.report.issues.map((i) => i.message).join('；')}`);
+  return cellModelToDrawing(model);
+}
+
+function viewEq(a: ViewGraphic, b: ViewGraphic, tol = 0.06): boolean {
+  const segs = (g: ViewGraphic) => {
+    const out: { a: { x: number; y: number }; b: { x: number; y: number }; type: string }[] = [];
+    for (const s of g.strokes) {
+      if (s.type === 'center') continue;
+      const n = s.points.length, sc = s.closed ? n : n - 1;
+      for (let i = 0; i < sc; i++) out.push({ a: s.points[i], b: s.points[(i + 1) % n], type: s.type });
+    }
+    return out;
+  };
+  const d2 = (p: { x: number; y: number }, a: { x: number; y: number }, c: { x: number; y: number }) => {
+    const dx = c.x - a.x, dy = c.y - a.y, l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+    return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+  };
+  const cov = (A: ReturnType<typeof segs>, B: ReturnType<typeof segs>) => {
+    let hit = 0, tot = 0;
+    for (const s of A) {
+      const len = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
+      const n = Math.max(3, Math.ceil(len / 0.2));
+      for (let i = 0; i <= n; i++) {
+        const t = 0.1 + (0.8 * i) / n;
+        const p = { x: s.a.x + (s.b.x - s.a.x) * t, y: s.a.y + (s.b.y - s.a.y) * t };
+        tot++;
+        if (B.some((o) => o.type === s.type && d2(p, o.a, o.b) <= tol)) hit++;
+      }
+    }
+    return tot ? hit / tot : 1;
+  };
+  return cov(segs(a), segs(b)) >= 0.97 && cov(segs(b), segs(a)) >= 0.97;
+}
+
+test('线坐标反演挖除搜索：能从主+俯重建非中心位置的盲腔/贯通孔（旧参数族做不到）', () => {
+  const cases: { name: string; cfg: { nx: number; ny: number; nz: number; box: [number, number, number, number, number, number] } }[] = [
+    { name: '偏心盲腔', cfg: { nx: 6, ny: 4, nz: 4, box: [2, 1, 2, 4, 3, 3] } },
+    { name: '角部盲腔', cfg: { nx: 5, ny: 4, nz: 3, box: [0, 0, 2, 2, 2, 3] } },
+    { name: '偏心贯通方孔', cfg: { nx: 6, ny: 5, nz: 3, box: [3, 1, 0, 5, 3, 3] } },
+    { name: '侧向盲槽', cfg: { nx: 6, ny: 4, nz: 4, box: [1, 0, 1, 3, 1, 3] } },
+  ];
+  let hits = 0;
+  const missed: string[] = [];
+  for (const c of cases) {
+    const drawing = carvedSolid(c.cfg);
+    const res = solveThirdView({
+      combo: 'front-top',
+      views: {
+        front: { graphic: extractView(drawing, 'front'), mm: true },
+        top: { graphic: extractView(drawing, 'top'), mm: true },
+      },
+      cellSize: 10,
+      constraints: { allowCurved: false },
+      budget: { maxCandidates: 4000, maxMs: 20000 },
+    });
+    const truth = extractView(drawing, 'left');
+    const found = res.candidates.some((k) => viewEq(k.missingView, truth));
+    if (found) hits++;
+    else missed.push(`${c.name}(状态=${res.status} 候选=${res.candidates.length})`);
+    // 任何候选都必须真正复现两个已知视图（不得出现伪候选）
+    for (const k of res.candidates) {
+      assert.ok(viewEq(extractView(k.drawing, 'front'), extractView(drawing, 'front')), `${c.name} 候选未复现主视图`);
+      assert.ok(viewEq(extractView(k.drawing, 'top'), extractView(drawing, 'top')), `${c.name} 候选未复现俯视图`);
+    }
+  }
+  assert.ok(hits >= 3, `教材型挖除形体召回 ${hits}/${cases.length}，未召回：${missed.join('，')}`);
+});
+
+test('挖除搜索不得改变已验收题的判定（GM-01…GM-10 仍唯一且含真解）', () => {
+  for (const id of ['GM-01', 'GM-02', 'GM-03', 'GM-05', 'GM-06', 'GM-08', 'GM-10']) {
+    const p = BANK.find((x) => x.id === id)!;
+    const l = loadProblem(p);
+    assert.equal(l.solver?.status, 'unique', `${id} 状态变为 ${l.solver?.status}（候选 ${l.solver?.candidates.length}）`);
+    assert.ok(viewEq(l.solver!.candidates[0].missingView, l.answer), `${id} 求解缺失视图应等于标准答案`);
+  }
+});
+
+test('视觉壳不得镜像 Y 向：Y 不对称形体在三种视图组合下都能重建出真值视图', () => {
+  // 6×5×3 块，靠后侧挖一个 Y 向不对称的盲腔：镜像后视图签名会不同
+  const cfg = { nx: 6, ny: 5, nz: 3, box: [2, 0, 2, 4, 2, 3] as [number, number, number, number, number, number] };
+  const drawing = carvedSolid(cfg);
+  const viewsOf = (ids: readonly ('front' | 'top' | 'left')[]) => {
+    const o: Record<string, { graphic: ViewGraphic; mm: boolean }> = {};
+    for (const v of ids) o[v] = { graphic: extractView(drawing, v), mm: true };
+    return o;
+  };
+  const combos: { combo: 'front-top' | 'front-left' | 'top-left'; known: readonly ('front' | 'top' | 'left')[]; missing: 'front' | 'top' | 'left' }[] = [
+    { combo: 'front-top', known: ['front', 'top'], missing: 'left' },
+    { combo: 'front-left', known: ['front', 'left'], missing: 'top' },
+    { combo: 'top-left', known: ['top', 'left'], missing: 'front' },
+  ];
+  let hits = 0;
+  const detail: string[] = [];
+  for (const c of combos) {
+    const res = solveThirdView({
+      combo: c.combo,
+      views: viewsOf(c.known) as never,
+      cellSize: 10,
+      constraints: { allowCurved: false },
+      budget: { maxCandidates: 4000, maxMs: 20000 },
+    });
+    const truth = extractView(drawing, c.missing);
+    const ok = res.candidates.some((k) => viewEq(k.missingView, truth));
+    if (ok) hits++;
+    else detail.push(`${c.combo}→${c.missing}(状态=${res.status},候选=${res.candidates.length})`);
+    for (const k of res.candidates) {
+      for (const kn of c.known) assert.ok(viewEq(extractView(k.drawing, kn), viewsOf([kn])[kn].graphic), `${c.combo} 出现未复现已知视图的伪候选`);
+    }
+  }
+  assert.ok(hits >= 2, `Y 向不对称形体重建命中 ${hits}/3，未命中：${detail.join('，')}`);
 });

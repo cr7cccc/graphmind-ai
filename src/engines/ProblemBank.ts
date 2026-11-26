@@ -155,6 +155,24 @@ export const BANK: BankProblem[] = [
     tags: ['信息不足', '欠约束', '诚实'],
     insufficient: true,
   },
+  {
+    id: 'GM-13', name: '带方孔底板补主视图', tier: '进阶', difficulty: 2,
+    knowledge: ['积聚性', '长对正', '孔壁虚线', '对称中心线'],
+    knownViews: ['top', 'left'], targetView: 'front',
+    specId: 'cell-holeplate', params: { L: 70, W: 40, H: 20, hw: 20 },
+    dims: 'L70 × W40 × 板厚20，中心方孔 20×20（贯通）',
+    solution: '俯视图给出长度方向孔壁位置（x=20 与 x=40 两条竖边），左视图给出板厚范围（高 20）。主视图外轮廓为 70×20 矩形；方孔在前后方向贯通，从前方看被前壁遮挡，故两条孔壁画竖直虚线（x=20、x=40）；孔的对称面在 x=30，按 GB 画细点画线。训练点：俯视“长对正”取长度、左视“高平齐”取高度、孔的积聚与可见性判断。',
+    tags: ['主视图', '孔', '积聚性'],
+  },
+  {
+    id: 'GM-14', name: '封闭内腔补主视图', tier: '挑战', difficulty: 3,
+    knowledge: ['封闭内腔', '三向尺寸对应', '虚线矩形', '主视图方向'],
+    knownViews: ['top', 'left'], targetView: 'front',
+    specId: 'cell-cavity', params: { L: 70, W: 50, H: 50, cw: 30, cd: 20, ch: 20 },
+    dims: 'L70 × W50 × H50，内部封闭腔 30×20×20',
+    solution: '外轮廓三视图同为矩形，内腔完全不可见：俯视图与左视图各出现一个虚线矩形，主视图同样要画一个虚线矩形（长 = 腔长 30、高 = 腔高 20，位置由俯视图的 x 范围与左视图的 z 范围共同确定）。注意腔体不贯通，因此不能画成两条分离的直线，必须闭合成矩形；训练点在“看不见的空腔仍是形体的一部分”和主/俯/左三向尺寸互相约束。',
+    tags: ['主视图', '内腔', '虚实判断'],
+  },
 ];
 
 export interface LoadedProblem {
