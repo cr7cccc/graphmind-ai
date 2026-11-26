@@ -2,7 +2,7 @@
 
 ## 当前状态：参赛候选版本第三轮复审完成（0.17.0）— 已修复、已公网验收
 
-站点：`GraphMind AI 智绘`（Qoder Sites；0.16.0 published:true，publishOperation `01a213af-d6c8-7dd6-b0b6-bd34f0768a19`；0.17.0 见下方发布记录）
+站点：`GraphMind AI 智绘`（Qoder Sites；**0.17.0 已发布**：publishOperation `01a21751-8a2c-7e29-a22c-4eb59371c070` succeeded/committed:true，actionId `b5733a67-beb8-4b64-9e45-ce3afd0adb8c`；上一版 0.16.0 `01a213af-…` 亦 succeeded）
 访问策略：**已按授权切换为 public**（`auth_integration_status: not_required`），匿名 HTTPS 直连 200，深链由 SPA 回退提供。
 线上地址：`https://graphmind-ai-tfl35528vdc.qoder.zone`（public，可直接访问；注意 curl 需带 `Accept: text/html` 才能命中 SPA 回退，浏览器天然满足）。
 版本：0.17.0
@@ -26,7 +26,7 @@
 - **深度复核探针自适应**（3–9）；曾尝试的采样步长自适应因破坏曲面容差带不变量（5 项测试失败）而回退并记录。
 - 语义色收敛为 `--ok/--danger/--warn/--info/--info-cyan/--violet/--star` 令牌（含暗色变体），
   删除从未挂载的 `PracticePanel.tsx` 与死 selector；`verify11` 颜色断言改为结构断言。
-- 公网发布与验收：站点切为 public，`scripts/verify-live.mjs` 19/19（TTFB 186ms、FCP 536ms、传输 297KB、
+- 公网发布与验收：站点切为 public，0.17.0 发布后复跑 `scripts/verify-live.mjs` 19/19（TTFB 377ms、FCP 724ms、传输 298KB、
   深链 7 条全 200、线上求解走 Worker、390px 无溢出、控制台无错误）。
 - 单元 **139/139**；verify04–15 **170 项**；perf14 **11/11**；audit15 指标不退化。
 
