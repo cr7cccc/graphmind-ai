@@ -267,7 +267,7 @@ export class Viewer3D {
     const oldUp = this.camera.up.clone();
     this.clearModel();
 
-    this.solidMat = new THREE.MeshStandardMaterial({ color: 0x8fb7e8, metalness: 0.05, roughness: 0.55 });
+    this.solidMat = new THREE.MeshStandardMaterial({ color: 0xa8b8ce, metalness: 0.18, roughness: 0.48 });
     this.solid = new THREE.Mesh(mesh.geometry, this.solidMat);
     this.modelGroup.add(this.solid);
     this.applyDisplayMode();

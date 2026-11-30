@@ -1,23 +1,21 @@
-/**
- * TutorPanel — 阶段10 教学助手 UI。
- * 优先尝试云端 Cloud Agents（经站点 Function 代理，密钥仅服务端）；
- * 任何失败/未开通/超时/超额 → 回退 TutorEngine 离线规则讲解，并明确显示“规则讲解模式”。
- * 不伪造 AI 成功：云端答案仅在代理返回 ok 且含 text 时采用。
- * 提供推荐问题、对话历史、加载、取消、错误重试、清空。
- */
+/** 教学助手使用已配置的文本 API，并在请求失败时使用本地规则。 */
 import { memo, useEffect, useRef, useState } from 'react';
 import { answerTutor, recommendedQuestions, type TutorContext } from '../../engines/TutorEngine';
-import { CLOUD_TUTOR_ENABLED } from '../../core/version';
+import { Link } from 'react-router-dom';
+import { requestAi, useAi } from '../ai';
 
 interface Msg {
   role: 'user' | 'assistant';
   text: string;
   mode?: 'cloud' | 'rules';
-  error?: boolean;
 }
 
-function TutorPanelImpl({ ctx }: { ctx: TutorContext | null }) {
-  const [open, setOpen] = useState(false);
+function TutorPanelImpl({ ctx, openFromNavigation }: { ctx: TutorContext | null; openFromNavigation?: string }) {
+  const { available, textReady } = useAi();
+  const [open, setOpen] = useState(Boolean(openFromNavigation));
+  useEffect(() => {
+    if (openFromNavigation) setOpen(true);
+  }, [openFromNavigation]);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -31,88 +29,63 @@ function TutorPanelImpl({ ctx }: { ctx: TutorContext | null }) {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [messages, loading]);
 
-  // 题目切换时清空历史，避免跨题误导
   useEffect(() => {
     setMessages([]);
     setLastError(null);
     setHintLevel(1);
-  }, [ctx?.specId, ctx?.targetView]);
+    setLoading(false);
+    setCloudState('unknown');
+    return () => { abortRef.current?.abort(); abortRef.current = null; };
+  }, [ctx?.specId, ctx?.problemName, ctx?.targetView, ctx?.drawing]);
 
   const send = async (question: string, level = 1) => {
-    if (!ctx || loading) return;
-    const q = question.trim();
+    if (!ctx || abortRef.current) return;
+    const q = question.trim().slice(0, 2000);
     if (!q) return;
+    const local = answerTutor(ctx, q, level);
     setMessages((m) => [...m, { role: 'user', text: q }]);
     setInput('');
-    setLoading(true);
     setLastError(null);
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const timer = window.setTimeout(() => controller.abort(), 8000);
-    let cloudText: string | null = null;
-    let cloudErr: string | null = null;
-    // V1.0.0 冻结项：Cloud Agents 未获开通授权，公开版不发起注定失败的云端请求，
-    // 直接走本地规则讲解（回答仍以真实几何数据为依据），并在界面如实标注模式。
-    if (!CLOUD_TUTOR_ENABLED) {
-      window.clearTimeout(timer);
-      abortRef.current = null;
+    if (/提示/.test(q)) setHintLevel((l) => Math.min(3, l + 1));
+    if (!textReady) {
       setCloudState('unavailable');
-      const ans = answerTutor(ctx, q, level);
-      setMessages((m) => [...m, { role: 'assistant', text: ans.text, mode: 'rules' }]);
-      if (/提示/.test(q)) setHintLevel((l) => Math.min(3, l + 1));
-      setLoading(false);
+      setMessages((m) => [...m, { role: 'assistant', text: local.text, mode: 'rules' }]);
       return;
     }
+    setLoading(true);
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
-      const res = await fetch('/functions/v1/app?action=ai-tutor', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
+      const text = await requestAi({
+        feature: 'tutor',
+        text: JSON.stringify({
           question: q,
           hintLevel: level,
-          context: {
-            problem: ctx.problemName,
-            specId: ctx.specId,
-            params: ctx.params,
-            targetView: ctx.targetView,
-            knownViews: ctx.knownViews,
-            stepIndex: ctx.currentStepIndex,
-            selectedStrokeId: ctx.selectedStrokeId,
-            quizWrong: ctx.quizWrongLabels,
-            solverStatus: ctx.solver?.status ?? null,
-            candidates: ctx.solver?.candidates.map((c) => ({ family: c.family, volume: c.volumeMm3 })) ?? [],
-            relations: {
-              frontW: ctx.drawing.views.front.w, frontH: ctx.drawing.views.front.h,
-              topW: ctx.drawing.views.top.w, topH: ctx.drawing.views.top.h,
-              leftW: ctx.drawing.views.left.w, leftH: ctx.drawing.views.left.h,
-            },
-          },
+          problem: ctx.problemName,
+          specId: ctx.specId,
+          params: ctx.params,
+          targetView: ctx.targetView,
+          knownViews: ctx.knownViews,
+          stepIndex: ctx.currentStepIndex,
+          selectedStrokeId: ctx.selectedStrokeId,
+          dimensions: Object.fromEntries(Object.entries(ctx.drawing.views).map(([view, value]) => [view, { width: value.w, height: value.h }])),
+          localExplanation: local.text,
         }),
-      });
-      if (res.ok) {
-        const data = await res.json().catch(() => null);
-        if (data && typeof data.text === 'string' && data.text.length > 0) cloudText = data.text;
-        else cloudErr = '云端返回格式异常';
-      } else {
-        cloudErr = res.status === 429 ? '云端额度限制（429）' : res.status === 401 || res.status === 403 ? '云端访问权限不足' : `云端服务错误（${res.status}）`;
-      }
-    } catch (e) {
-      cloudErr = controller.signal.aborted ? '云端请求超时/已取消' : '网络失败或云端未开通';
-    }
-    window.clearTimeout(timer);
-    abortRef.current = null;
-    if (cloudText) {
+      }, controller.signal);
+      if (abortRef.current !== controller) return;
       setCloudState('ok');
-      setMessages((m) => [...m, { role: 'assistant', text: cloudText!, mode: 'cloud' }]);
-    } else {
+      setMessages((m) => [...m, { role: 'assistant', text, mode: 'cloud' }]);
+    } catch (error) {
+      if (abortRef.current !== controller || controller.signal.aborted) return;
       setCloudState('unavailable');
-      setLastError(cloudErr);
-      const ans = answerTutor(ctx, q, level);
-      setMessages((m) => [...m, { role: 'assistant', text: ans.text, mode: 'rules' }]);
-      if (/提示/.test(q)) setHintLevel((l) => Math.min(3, l + 1));
+      setLastError(error instanceof Error ? error.message : 'API 请求失败。');
+      setMessages((m) => [...m, { role: 'assistant', text: local.text, mode: 'rules' }]);
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setLoading(false);
+      }
     }
-    setLoading(false);
   };
 
   const cancel = () => {
@@ -122,24 +95,23 @@ function TutorPanelImpl({ ctx }: { ctx: TutorContext | null }) {
   const rec = ctx ? recommendedQuestions(ctx) : [];
 
   return (
-    <section className={`card tutor-panel${open ? ' open' : ''}`}>
+    <section className={`card tutor-panel glass-surface glass-tutor${open ? ' open' : ''}`} data-glass-light>
       <div className="card-head">
         <h2>AI 教学助手</h2>
         <div className="tool-group">
-          <span className={`mode-badge ${cloudState === 'ok' ? 'cloud' : 'rules'}`}>
-            {cloudState === 'ok' ? '云端 AI' : '规则讲解模式'}
+          <span className={`mode-badge ${textReady && cloudState === 'ok' ? 'cloud' : 'rules'}`}>
+            {textReady && cloudState !== 'unavailable' ? '文本 API' : '规则讲解模式'}
           </span>
-          <button className="chip-btn" type="button" onClick={() => setOpen(!open)}>{open ? '收起' : '展开'}</button>
+          <button className="chip-btn" type="button" aria-expanded={open} aria-controls="tutor-content" onClick={() => setOpen(!open)}>{open ? '收起' : '展开'}</button>
         </div>
       </div>
       {open && (
-        <div className="tutor-body">
+        <div className="tutor-body" id="tutor-content">
           <p className="panel-hint">
-            {cloudState === 'ok'
-              ? '云端 Cloud Agents 已接通；回答仍以本站几何引擎数据为上下文。'
-              : (CLOUD_TUTOR_ENABLED
-                ? '云端 AI 未开通或不可用：当前为基于真实几何数据与结构化教学规则的离线讲解（不伪造 AI 调用）。'
-                : '本版本未启用云端服务（Cloud Agents 未获开通授权）：回答全部由本地几何内核数据与结构化教学规则生成，离线可用、不上传任何数据。')}
+            {textReady && cloudState !== 'unavailable'
+              ? '提问时会将当前题目和必要的几何数据发送给已配置的文本模型。'
+              : '未启用外部文本 API 或接口不可用，当前为离线规则讲解。'}
+            {available && <> <Link className="text-link" to="/ai-settings">API 设置</Link></>}
             {lastError && <span className="tutor-err">（{lastError}）</span>}
           </p>
           <div className="tutor-rec">
@@ -151,11 +123,11 @@ function TutorPanelImpl({ ctx }: { ctx: TutorContext | null }) {
             {messages.length === 0 && <p className="empty-state">围绕当前题目提问，或点击推荐问题。</p>}
             {messages.map((m, i) => (
               <div key={i} className={`tutor-msg ${m.role}`}>
-                <span className="tutor-role">{m.role === 'user' ? '我' : m.mode === 'cloud' ? '云端AI' : '规则讲解'}</span>
+                <span className="tutor-role">{m.role === 'user' ? '我' : m.mode === 'cloud' ? '文本 API' : '规则讲解'}</span>
                 <p>{m.text}</p>
               </div>
             ))}
-            {loading && <p className="panel-hint" role="status">思考中…（可取消）</p>}
+            {loading && <p className="panel-hint glass-processing" role="status">思考中…（可取消）</p>}
           </div>
           <div className="tutor-input">
             <input
@@ -169,7 +141,7 @@ function TutorPanelImpl({ ctx }: { ctx: TutorContext | null }) {
             <button className="primary-btn small" type="button" disabled={loading || !ctx} onClick={() => send(input)}>发送</button>
             {loading && <button className="chip-btn" type="button" onClick={cancel}>取消</button>}
             {lastError && !loading && <button className="chip-btn" type="button" onClick={() => send(input || '当前这一步在画什么？为什么这样画？')}>重试</button>}
-            <button className="chip-btn" type="button" onClick={() => { setMessages([]); setLastError(null); setHintLevel(1); }}>清空</button>
+            <button className="chip-btn" type="button" onClick={() => { cancel(); setMessages([]); setLastError(null); setHintLevel(1); }}>清空</button>
           </div>
         </div>
       )}

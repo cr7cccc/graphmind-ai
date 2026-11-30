@@ -1,6 +1,37 @@
 # GraphMind AI · 智绘 — 智能工程图学教学平台
 
+GraphMind AI 智绘面向工程制图的学习与教学。上传图纸后可进行本地识别与校正、第三视图求解、3D 对照和绘图练习。AI 辅助讲解可在 Windows 桌面版中按需启用。
+
+- [下载 Windows x64 免安装版](https://github.com/cr7cccc/graphmind-ai/releases/latest)
+- [历次发布](https://github.com/cr7cccc/graphmind-ai/releases) · [版本变更](CHANGELOG.md)
+
+## 源码与发布
+
+运行 `npm ci` 安装依赖，运行 `npm run dev` 启动开发服务。发布前运行 `npm run typecheck`、`npm test` 和 `npm run build`。
+
+在 Windows 上准备解压后的 Electron 45.0.0 Windows x64 运行时，以及 Node.js、Python 和 .NET Framework 编译器。从仓库根目录执行：
+
+```powershell
+pwsh -File scripts/build-windows.ps1 -ElectronRuntime 'C:\path\to\electron'
+```
+
+构建的 EXE 位于 `releases/`。把版本变更提交到 `main`，然后发布：
+
+```powershell
+pwsh -File scripts/publish-windows.ps1 -Executable 'releases/GraphMind-AI-v1.0.5-win-x64.exe' -Latest
+```
+
+发布脚本从 `package.json` 读取版本，以 Git 标签归档源码，并把 EXE 附在同名 GitHub Release。授权通过 Git Credential Manager 或当前进程的 `GH_TOKEN` 读取。
+
+v1.0.0 保留原始源码历史。v1.0.1 至 v1.0.4 留存了 Windows EXE，对应标签指向归档说明。v1.0.5 是本仓库首个完整的新桌面源码快照。早期标记为 v1.1.0 的 EXE 单独保存为历史预览。
+
 面向工程图学（画法几何）课程的交互式学习工作台，参加 **2026 Qoder 高校创造力大赛 · StudyHack 学习科研赛道**。
+
+## Windows 版 AI API 设置
+
+从顶部 **API 设置** 填写 OpenAI 兼容的基础地址或完整的 `/chat/completions` 地址。填写文本模型用于助教、求解解释和练习纠错，填写支持图像输入的视觉模型用于图纸校正。启用并保存后可分别测试两个模型。HTTPS 用于远程服务，本机回环地址可使用 HTTP。密钥在 Windows 本机加密保存。
+
+外部接口默认关闭。图纸预览只在主动点击视觉分析时发送，正式求解和评分由本地引擎完成。接口不可用时，教学助教回到离线规则讲解。
 
 ## 核心理念：统一几何数据源
 
@@ -32,7 +63,7 @@ React 单页应用（BrowserRouter），六个页面：
 - **帮助**：使用指南、工程图学速查、限制如实说明与路线图。
 - **求解工作台**：已知两视图 → 视觉壳可行域 + 受限候选搜索 + 重投影验证 → 第三视图与三维候选；多解显式列出、可补充尺寸/特征约束缩小范围；未穷尽不宣称唯一。
 - **图纸上传·识别·校正（阶段09）**：JPG/PNG/WebP ≤8MB；预览/旋转/裁剪区域/缩放；确定性 CV 候选直线/虚线/点画/交点叠加检查；手动增删移改与尺寸录入；不确定项必须确认；确认后接求解引擎；图片仅内存不长期保存；平台无可靠视觉服务时如实注明人工回退。
-- **AI 教学助手（阶段10）**：围绕当前题目真实几何数据解释步骤/实虚线/三等关系/错误/2D↔3D/多解差异/学习建议；分层提示引导自主思考；错误前提纠正；推荐问题/历史/取消/重试/清空；云端不可用时明确切换规则讲解模式（用户决策仅离线），不伪造 AI 成功、密钥不进前端。
+- **AI 教学助手**：围绕真实几何数据解释步骤、线型、三等关系和多解。可选文本 API 提供辅助讲解，本地规则引擎提供默认与回退讲解。
 - **绘图练习与智能纠错（阶段11）**：真实二维画布自绘第三视图（直线/吸附/约束/三线型/橡皮/撤销重做）；标准化后确定性六类判题与公开评分依据；多解按已验证候选集合判断并提示边界；反馈颜色线型+三维联动；自主/提示/对照/错题四模式；进度本机存储不跨设备。
 
 底层为**九大引擎模块**（`src/engines/`，见 [ARCHITECTURE.md](./ARCHITECTURE.md)）：GeometryEngine / ProjectionEngine / ReconstructionEngine / AnimationEngine / ExerciseEngine / AITutor / ProblemLibrary / StorageService + 表现层 ModelViewer，坐标、单位、投影方向以 `spec.ts` 为唯一定义点。

@@ -14,6 +14,8 @@ import { COMBO_META, type SolverOutcome, type ViewCombo } from '../../engines/Th
 import { runSolver, SOLVER_CANCELLED, type SolverHandle } from '../solverRunner';
 import type { ViewId } from '../../core/types';
 import { MiniView } from '../components/MiniView';
+import { AiAnalysis } from '../components/AiAnalysis';
+import { explainSolver, type SolverContext } from '../aiGeometry';
 import { useStore, useToast } from '../store';
 
 const STATUS_LABEL: Record<SolverOutcome['status'], string> = {
@@ -25,32 +27,45 @@ const STATUS_LABEL: Record<SolverOutcome['status'], string> = {
   timeout: '搜索超时/超预算',
 };
 
+const initialInput = {
+  combo: 'front-top' as ViewCombo,
+  sourceId: 'cell-notch',
+  cell: 10,
+  dimL: '', dimW: '', dimH: '',
+  allowCurved: true, reqSlot: false, reqHole: false, reqStep: false,
+  maxCand: 2000, maxMs: 6000,
+};
+
 export function SolverPage() {
   const { dispatch } = useStore();
   const { push } = useToast();
   const navigate = useNavigate();
 
-  const [combo, setCombo] = useState<ViewCombo>('front-top');
-  const [sourceId, setSourceId] = useState('cell-notch');
-  const [cell, setCell] = useState(10);
-  const [dimL, setDimL] = useState('');
-  const [dimW, setDimW] = useState('');
-  const [dimH, setDimH] = useState('');
-  const [allowCurved, setAllowCurved] = useState(true);
-  const [reqSlot, setReqSlot] = useState(false);
-  const [reqHole, setReqHole] = useState(false);
-  const [reqStep, setReqStep] = useState(false);
-  const [maxCand, setMaxCand] = useState(2000);
-  // 求解已移到 Worker，主线程不阻塞，因此默认预算取“能跑完典型 3×4×4 格”的量级；
-  // 早期 1500ms 默认值会让双层缺口/双阶梯这类题直接被截断成超时（实测 1.9s 才能穷尽）。
-  const [maxMs, setMaxMs] = useState(6000);
-  const [outcome, setOutcome] = useState<SolverOutcome | null>(null);
+  const [input, setInput] = useState(initialInput);
+  const { combo, sourceId, cell, dimL, dimW, dimH, allowCurved, reqSlot, reqHole, reqStep, maxCand, maxMs } = input;
+  const [result, setResult] = useState<{ input: SolverContext; outcome: SolverOutcome } | null>(null);
+  const outcome = result?.outcome;
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [cancelNote, setCancelNote] = useState('');
   const progressRef = useRef(0);
   const handleRef = useRef<SolverHandle | null>(null);
-  useEffect(() => () => handleRef.current?.cancel(), []);
+  useEffect(() => () => {
+    const handle = handleRef.current;
+    handleRef.current = null;
+    handle?.cancel();
+  }, []);
+
+  const changeInput = <K extends keyof typeof initialInput,>(key: K, value: (typeof initialInput)[K]) => {
+    if (input[key] === value) return;
+    const handle = handleRef.current;
+    handleRef.current = null;
+    handle?.cancel();
+    if (handle || outcome) setCancelNote('输入已修改，请重新求解');
+    setRunning(false);
+    setResult(null);
+    setInput((previous) => ({ ...previous, [key]: value }));
+  };
 
   const source = ALL_MODEL_LIBRARY.find((s) => s.id === sourceId) ?? ALL_MODEL_LIBRARY[0];
   const sourceDrawing = useMemo(() => {
@@ -65,45 +80,50 @@ export function SolverPage() {
   const missing = COMBO_META[combo].missing;
 
   const run = () => {
+    if (handleRef.current) return;
     if (!sourceDrawing) {
       push('来源模型几何重建失败，无法提供已知视图');
       return;
     }
     setRunning(true);
+    setResult(null);
     setProgress(0);
     progressRef.current = 0;
     setCancelNote('');
     const num = (s: string): number | undefined => (s.trim() === '' ? undefined : Number(s));
-    handleRef.current?.cancel();
+    const snapshot = {
+      combo,
+      cellSize: cell,
+      constraints: {
+        L: num(dimL), W: num(dimW), H: num(dimH),
+        allowCurved, requireSlot: reqSlot, requireHole: reqHole, requireStep: reqStep,
+      },
+      budget: { maxCandidates: maxCand, maxMs },
+    };
     const handle = runSolver(
       {
-        combo,
+        ...snapshot,
         views: {
           [known[0]]: { graphic: extractView(sourceDrawing, known[0]), mm: true },
           [known[1]]: { graphic: extractView(sourceDrawing, known[1]), mm: true },
         },
-        cellSize: cell,
-        constraints: {
-          L: num(dimL), W: num(dimW), H: num(dimH),
-          allowCurved, requireSlot: reqSlot, requireHole: reqHole, requireStep: reqStep,
-        },
-        budget: { maxCandidates: maxCand, maxMs },
       },
       (n) => {
+        if (handleRef.current !== handle) return;
         progressRef.current = n;
         setProgress(n);
       },
     );
     handleRef.current = handle;
     void handle.promise.then((res) => {
+      if (handleRef.current !== handle) return;
       handleRef.current = null;
       setRunning(false);
       if (res === SOLVER_CANCELLED) {
-        setOutcome(null);
         setCancelNote(`求解已取消（已评估 ${progressRef.current} 个候选）。可缩小网格步长范围或放宽特征约束后重试。`);
         return;
       }
-      setOutcome(res);
+      setResult({ input: { ...snapshot, sourceId }, outcome: res });
     });
   };
 
@@ -128,7 +148,7 @@ export function SolverPage() {
           <h3 className="panel-title">输入与约束</h3>
           <label className="setting-row">
             <span>视图组合</span>
-            <select value={combo} onChange={(e) => { setCombo(e.target.value as ViewCombo); setOutcome(null); }}>
+            <select value={combo} onChange={(e) => changeInput('combo', e.target.value as ViewCombo)}>
               {(Object.keys(COMBO_META) as ViewCombo[]).map((c) => (
                 <option key={c} value={c}>{COMBO_META[c].label}</option>
               ))}
@@ -136,13 +156,13 @@ export function SolverPage() {
           </label>
           <label className="setting-row">
             <span>已知视图来源</span>
-            <select value={sourceId} onChange={(e) => { setSourceId(e.target.value); setOutcome(null); }}>
+            <select value={sourceId} onChange={(e) => changeInput('sourceId', e.target.value)}>
               {ALL_MODEL_LIBRARY.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </label>
           <label className="setting-row">
             <span>网格步长</span>
-            <select value={cell} onChange={(e) => setCell(Number(e.target.value))}>
+            <select value={cell} onChange={(e) => changeInput('cell', Number(e.target.value))}>
               {[5, 10, 20].map((c) => <option key={c} value={c}>{c} mm</option>)}
             </select>
           </label>
@@ -157,19 +177,19 @@ export function SolverPage() {
           </div>
           <h3 className="panel-title">补充尺寸（可选，mm）</h3>
           <div className="solver-dims">
-            <label>L<input value={dimL} onChange={(e) => setDimL(e.target.value)} placeholder="自动" inputMode="decimal" /></label>
-            <label>W<input value={dimW} onChange={(e) => setDimW(e.target.value)} placeholder="自动" inputMode="decimal" /></label>
-            <label>H<input value={dimH} onChange={(e) => setDimH(e.target.value)} placeholder="自动" inputMode="decimal" /></label>
+            <label>L<input value={dimL} onChange={(e) => changeInput('dimL', e.target.value)} placeholder="自动" inputMode="decimal" /></label>
+            <label>W<input value={dimW} onChange={(e) => changeInput('dimW', e.target.value)} placeholder="自动" inputMode="decimal" /></label>
+            <label>H<input value={dimH} onChange={(e) => changeInput('dimH', e.target.value)} placeholder="自动" inputMode="decimal" /></label>
           </div>
           <h3 className="panel-title">几何特征约束</h3>
-          <label className="check-row"><input type="checkbox" checked={allowCurved} onChange={(e) => setAllowCurved(e.target.checked)} />允许曲面候选（圆柱/圆锥/球/开槽圆柱/圆孔）</label>
-          <label className="check-row"><input type="checkbox" checked={reqSlot} onChange={(e) => setReqSlot(e.target.checked)} />必须含槽/缺口</label>
-          <label className="check-row"><input type="checkbox" checked={reqHole} onChange={(e) => setReqHole(e.target.checked)} />必须含孔</label>
-          <label className="check-row"><input type="checkbox" checked={reqStep} onChange={(e) => setReqStep(e.target.checked)} />必须含阶梯</label>
+          <label className="check-row"><input type="checkbox" checked={allowCurved} onChange={(e) => changeInput('allowCurved', e.target.checked)} />允许曲面候选（圆柱/圆锥/球/开槽圆柱/圆孔）</label>
+          <label className="check-row"><input type="checkbox" checked={reqSlot} onChange={(e) => changeInput('reqSlot', e.target.checked)} />必须含槽/缺口</label>
+          <label className="check-row"><input type="checkbox" checked={reqHole} onChange={(e) => changeInput('reqHole', e.target.checked)} />必须含孔</label>
+          <label className="check-row"><input type="checkbox" checked={reqStep} onChange={(e) => changeInput('reqStep', e.target.checked)} />必须含阶梯</label>
           <h3 className="panel-title">计算预算</h3>
           <div className="solver-dims">
-            <label>候选上限<input value={maxCand} onChange={(e) => setMaxCand(Number(e.target.value) || 1)} inputMode="numeric" /></label>
-            <label>毫秒上限<input value={maxMs} onChange={(e) => setMaxMs(Number(e.target.value) || 1)} inputMode="numeric" /></label>
+            <label>候选上限<input value={maxCand} onChange={(e) => changeInput('maxCand', Number(e.target.value) || 1)} inputMode="numeric" /></label>
+            <label>毫秒上限<input value={maxMs} onChange={(e) => changeInput('maxMs', Number(e.target.value) || 1)} inputMode="numeric" /></label>
           </div>
           <button className="primary-btn" type="button" onClick={run} disabled={running}>
             {running ? `求解中… 已评估 ${progress}` : `求解${COMBO_META[combo].label.split('→')[1] ?? ''}`}
@@ -181,7 +201,8 @@ export function SolverPage() {
 
         <section className="card solver-results">
           <h3 className="panel-title">求解结果</h3>
-          {!outcome && !running && <p className="empty-state">{cancelNote || '选择组合与来源后点击求解。搜索空间 = 视觉壳 + 受支持规格在固定包围盒下的形状参数格。'}</p>}
+          {result && !running && <AiAnalysis label="AI 解释求解结果" subject={result} build={() => explainSolver(result.outcome, result.input)} />}
+          {!outcome && !running && <p className="empty-state" role="status">{cancelNote || '选择组合与来源后点击求解。搜索空间 = 视觉壳 + 受支持规格在固定包围盒下的形状参数格。'}</p>}
           {running && <p className="empty-state">正在建立投影约束、构造视觉壳并逐候选重投影验证…（{handleRef.current?.mode === 'main' ? '本环境无 Worker，已在主线程按预算求解' : '后台线程求解，页面可继续操作'}；已评估 {progress} 个候选，可随时取消）</p>}
           {outcome && (
             <>

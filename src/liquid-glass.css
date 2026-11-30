@@ -1,0 +1,287 @@
+/* Surface recipes share the optics. Each layer supplies its own tint and depth. */
+.glass-surface {
+  --glass-top: #ffffff24;
+  --glass-bottom: #ffffff00;
+  --glass-edge: #ffffff40;
+  --glass-inner: #ffffff25;
+  --glass-shadow: 0 8px 24px #14192116;
+  --glass-spot: #ffffff27;
+  --glass-spot-size: 170px;
+  --glass-blur: 0px;
+  --glass-saturation: 135%;
+  --glass-opaque: var(--site-surface);
+  --glass-tint: var(--glass-opaque);
+  background:
+    linear-gradient(154deg, var(--glass-top), transparent 48%, var(--glass-bottom)),
+    var(--glass-tint);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-inner), inset 0 -1px 0 #ffffff12, var(--glass-shadow);
+}
+
+[data-glass-light] { position: relative; }
+[data-glass-light]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle var(--glass-spot-size) at var(--glass-x, 50%) var(--glass-y, 0px), var(--glass-spot), transparent 78%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease-out;
+}
+[data-glass-light][data-lit]::before { opacity: 1; }
+
+/* Dock stays dark to keep text legible over both white drawings and the black hero. */
+.topbar.glass-dock {
+  --glass-opaque: #20242b;
+  --glass-translucent: #141820bc;
+  --glass-top: #ffffff24;
+  --glass-bottom: #7599c112;
+  --glass-edge: #d8e8ff4f;
+  --glass-inner: #ffffff40;
+  --glass-shadow: 0 16px 36px #05081143, 0 2px 8px #080b191f;
+  --glass-spot: #bdd4ff26;
+  --glass-blur: 18px;
+  --glass-saturation: 154%;
+  position: sticky;
+  top: max(8px, env(safe-area-inset-top));
+  width: calc(100% - clamp(16px, 4vw, 68px));
+  max-width: 1530px;
+  align-self: center;
+  margin-block: 8px 0;
+  padding-inline: clamp(12px, 2.6vw, 38px);
+  border-radius: 24px;
+  transition: background-color 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+}
+.app-shell[data-page="/"] .glass-dock { --glass-translucent: #1a21299e; }
+.app-shell[data-scrolled] .glass-dock {
+  --glass-translucent: #111720cc;
+  --glass-edge: #e1edff55;
+  --glass-shadow: 0 12px 38px #090e2180, 0 2px 9px #090d1e41;
+}
+.glass-dock .nav-link.active,
+.glass-dock .nav-link:hover,
+.glass-dock :is(.icon-btn, .ghost-btn):hover {
+  background: linear-gradient(170deg, #f3f7ff20, #abc4e314);
+  border-color: #ffffff22;
+  box-shadow: inset 0 1px 0 #ffffff21;
+}
+.topbar.glass-dock .nav-link { border: 1px solid transparent; color: #ebedf1; }
+.glass-dock :is(.nav-link, .icon-btn, .ghost-btn):active { transform: scale(.955); }
+.glass-dock .nav-link:focus-visible, .glass-action:focus-visible { outline: 2px solid #98ccff; outline-offset: 3px; }
+
+.home-page .hero {
+  background:
+    radial-gradient(ellipse 53% 45% at 19% 100%, #253644c4, transparent 95%),
+    radial-gradient(ellipse 47% 40% at 89% 86%, #242c4f90, transparent 95%),
+    #000;
+}
+.home-page .hero-actions .glass-action, .topbar .glass-action {
+  --glass-opaque: #252e3b;
+  --glass-translucent: #becfff25;
+  --glass-top: #d4e4ff35;
+  --glass-bottom: #b4d4ff16;
+  --glass-edge: #dbeaff68;
+  --glass-inner: #ffffff66;
+  --glass-spot: #eff8ff68;
+  --glass-spot-size: 72px;
+  --glass-shadow: 0 8px 22px #020a1780;
+  color: #fff;
+  background:
+    linear-gradient(165deg, var(--glass-top), transparent 48%, var(--glass-bottom)),
+    var(--glass-tint);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 1px var(--glass-inner), var(--glass-shadow);
+  transition: transform 240ms cubic-bezier(.22, 1.5, .45, 1), border-color 180ms ease, box-shadow 180ms ease;
+}
+.home-page .hero-actions .glass-accent, .topbar .glass-accent {
+  --glass-opaque: #124e91;
+  --glass-translucent: #0b468de5;
+  --glass-top: #8bd4ff55;
+  --glass-bottom: #60b8ee28;
+  --glass-edge: #8acfec89;
+  --glass-shadow: 0 8px 24px #0648886e;
+}
+.home-page .hero-actions .glass-action:hover, .topbar .glass-action:hover {
+  background: linear-gradient(165deg, var(--glass-top), transparent 48%, var(--glass-bottom)), var(--glass-tint);
+  border-color: #eef8ffb0;
+  box-shadow: inset 0 1px 1px #ffffff88, var(--glass-shadow);
+}
+.home-page .hero-actions .glass-action:active, .topbar .glass-action:active { transform: scale(.96); }
+
+.product-features {
+  background:
+    radial-gradient(ellipse 72% 51% at 0% 2%, #344c64 0%, transparent 65%),
+    radial-gradient(ellipse 58% 39% at 99% 29%, #4b4560 0%, transparent 80%),
+    radial-gradient(ellipse 79% 33% at 25% 84%, #222f46 0%, transparent 90%);
+}
+.product-story.glass-surface {
+  --glass-opaque: #e9edf4;
+  --glass-translucent: #f1f5ffd9;
+  --glass-top: #ffffff80;
+  --glass-bottom: #8996ae18;
+  --glass-edge: #f5f9ff9e;
+  --glass-inner: #ffffffac;
+  --glass-shadow: 0 16px 44px #03050d4d;
+  --glass-spot: #ffffff54;
+  --glass-spot-size: 280px;
+  --story-muted: #424650;
+  --story-link: #004d9c;
+}
+.product-story:is(.story-solver, .story-model, .story-tutor) {
+  --glass-opaque: #262e3d;
+  --glass-translucent: #141b28a5;
+  --glass-top: #bfdaff32;
+  --glass-bottom: #5c7ebc18;
+  --glass-edge: #e0eeff54;
+  --glass-inner: #daebff47;
+  --glass-spot: #c2d7ff32;
+  --story-muted: #d0d9e8;
+  --story-link: #a0ceff;
+}
+.product-story.story-practice { --glass-translucent: #ecf3ffe6; }
+@media (hover: hover) {
+  .product-story.glass-surface:hover {
+    transform: translateY(-4px);
+    box-shadow: inset 0 1px 0 var(--glass-inner), 0 22px 56px #070b18a3;
+  }
+}
+
+/* Optics stop at the controls. The drawing and its backing grid remain separate. */
+.app-shell[data-page="/workbench"] {
+  background:
+    radial-gradient(ellipse 60% 37% at 5% 0%, #90b5e031, transparent 75%),
+    radial-gradient(ellipse 42% 46% at 100% 5%, #a6a9d12d, transparent 85%),
+    var(--site-bg);
+}
+.workbench-page :is(.glass-toolstrip, .glass-inspector, .glass-tutor) {
+  --glass-opaque: #f4f7fc;
+  --glass-translucent: #f8fbff8f;
+  --glass-top: #ffffffb3;
+  --glass-bottom: #b2c6e021;
+  --glass-edge: #70829d40;
+  --glass-inner: #ffffffda;
+  --glass-shadow: 0 12px 26px #1c32561c;
+  --glass-spot: #ffffff7a;
+}
+.workbench-page .glass-inspector { --glass-translucent: #f5f9ffae; }
+.workbench-page .glass-tutor { --glass-translucent: #edf5ffd0; --glass-edge: #829ec052; }
+[data-theme="dark"] .workbench-page :is(.glass-toolstrip, .glass-inspector, .glass-tutor) {
+  --glass-opaque: #252b36;
+  --glass-translucent: #232b38b8;
+  --glass-top: #b0c8ef2b;
+  --glass-bottom: #6388bf17;
+  --glass-edge: #a9c6f042;
+  --glass-inner: #e2efff43;
+  --glass-spot: #9db9ff32;
+}
+[data-theme="dark"] .workbench-page .glass-tutor { --glass-translucent: #242e42dc; }
+.workbench-page :is(.wb-quickbar, .wb-left .tabs, .wb-inspector .glass-surface) {
+  box-shadow: inset 0 1px var(--glass-inner), var(--glass-shadow);
+}
+.workbench-page .wb-left .tabs.glass-toolstrip { background-color: var(--glass-tint); }
+.workbench-page .glass-tutor .card-head {
+  background: linear-gradient(160deg, #ffffff21, transparent);
+  border-color: var(--glass-edge);
+}
+.glass-tutor .mode-badge.rules { color: #744411; background: #b9741e24; }
+[data-theme="dark"] .glass-tutor .mode-badge.rules { color: #ffce95; background: #f3ae4b27; }
+.glass-tutor .tutor-input input, .glass-toolstrip select {
+  color: var(--site-fg);
+  border: 1px solid var(--glass-edge);
+  border-radius: 10px;
+  padding: 6px 8px;
+  background: var(--site-surface);
+  background: linear-gradient(160deg, #ffffff36, transparent), color-mix(in srgb, var(--site-surface) 84%, transparent);
+  box-shadow: inset 0 1px 2px #192a461c, 0 1px var(--glass-inner);
+}
+.glass-toolstrip .chip-btn { display: inline-flex; align-items: center; gap: 5px; }
+.glass-tool-icon { width: 15px; height: 15px; flex: none; }
+.glass-toolstrip .tab.active, .glass-toolstrip .chip-btn[aria-pressed="true"],
+.workbench-page :is(.drawing-card, .viewer-card) .chip-btn.on {
+  background: linear-gradient(160deg, #b9ddff32, transparent), var(--site-accent);
+  color: var(--site-on-accent);
+  border-color: #84b8e6;
+  box-shadow: inset 0 1px #ffffff65, 0 3px 9px #1766ab32;
+}
+.glass-processing::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 8px;
+  border-radius: 50%;
+  background: var(--site-accent);
+  animation: glass-processing 1.8s ease-in-out infinite alternate;
+}
+@keyframes glass-processing { from { box-shadow: 0 0 1px transparent; } to { box-shadow: 0 0 10px var(--site-accent); } }
+
+.modal-backdrop {
+  background: #0a102467;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: opacity 170ms ease;
+}
+.modal-backdrop[data-closing] { opacity: 0; pointer-events: none; }
+.about-dialog-panel.glass-dialog {
+  --glass-opaque: #f2f5fb;
+  --glass-translucent: #f2f6ffdf;
+  --glass-top: #ffffff9e;
+  --glass-bottom: #a4bce420;
+  --glass-edge: #ffffffa6;
+  --glass-inner: #ffffffdd;
+  --glass-shadow: 0 28px 84px #050b2780, 0 4px 16px #060e362b;
+  --glass-blur: 22px;
+  --glass-saturation: 143%;
+  border-radius: 26px;
+}
+[data-theme="dark"] .about-dialog-panel.glass-dialog {
+  --glass-opaque: #252c39;
+  --glass-translucent: #202939e6;
+  --glass-top: #aecaff35;
+  --glass-bottom: #799dca21;
+  --glass-edge: #c1d9ff68;
+  --glass-inner: #f4f9ff42;
+}
+.modal-backdrop[data-closing] .glass-dialog { animation: glass-dialog-out 170ms ease both; }
+@keyframes glass-dialog-out { to { transform: translateY(4px) scale(.98); opacity: 0; } }
+
+@supports (backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px)) {
+  :is(.glass-dock, .glass-action, .product-story, .glass-toolstrip, .glass-inspector, .glass-tutor, .glass-dialog) {
+    --glass-tint: var(--glass-translucent);
+  }
+  :is(.topbar.glass-dock, .about-dialog-panel.glass-dialog) {
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  }
+}
+@media (max-width: 1120px) {
+  .glass-dock .main-nav {
+    border-radius: 16px;
+    transform-origin: 50% 0;
+    transform: translateY(-4px) scale(.98);
+    transition: max-height 240ms ease, opacity 170ms ease, transform 200ms ease, visibility 200ms;
+  }
+  .glass-dock .main-nav.menu-open {
+    margin-block: 3px 5px;
+    padding: 6px;
+    background: linear-gradient(155deg, #ffffff17, #12192775);
+    transform: none;
+    box-shadow: inset 0 1px #ffffff26;
+  }
+}
+@media (max-width: 620px) {
+  .topbar.glass-dock { --glass-blur: 12px; top: max(4px, env(safe-area-inset-top)); margin-top: 4px; border-radius: 19px; padding-inline: 8px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass-surface { --glass-tint: var(--glass-opaque); }
+  :is(.topbar.glass-dock, .about-dialog-panel.glass-dialog) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-glass-light]::before { display: none; }
+  .glass-processing::before, .modal-backdrop[data-closing] .glass-dialog { animation: none; }
+  .glass-surface, .home-page .hero-actions .glass-action, .topbar.glass-dock, .glass-dock .main-nav, .modal-backdrop { transition: none; }
+  :is(.glass-dock, .hero-actions) :is(.glass-action, .nav-link, .icon-btn, .ghost-btn):active,
+  .home-page .hero-actions .glass-action:active, .topbar .glass-action:active,
+  .product-story.glass-surface:hover { transform: none; }
+}

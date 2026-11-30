@@ -59,7 +59,7 @@ page.on('request', (req) => {
 const badgeBefore = await page.evaluate(() => document.querySelector('.mode-badge')?.textContent ?? '');
 const hintBefore = await page.evaluate(() => document.querySelector('.tutor-body .panel-hint')?.textContent ?? '');
 check('发布版徽章如实标注规则讲解模式', /规则讲解模式/.test(badgeBefore), badgeBefore);
-check('发布版说明文字不伪装云端 AI', /未启用云端服务|未开通|不上传任何数据/.test(hintBefore), hintBefore.slice(0, 60));
+check('发布版说明默认使用离线规则', /未启用外部文本 API.*离线规则讲解/.test(hintBefore), hintBefore.slice(0, 60));
 await page.evaluate(() => [...document.querySelectorAll('.tutor-rec button')].find((b) => b.textContent.includes('实线或虚线')).click());
 await sleep(1200);
 const offlineAns = await page.evaluate(() => [...document.querySelectorAll('.tutor-msg.assistant p')].pop()?.textContent ?? '');

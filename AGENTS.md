@@ -120,7 +120,7 @@ npx tsx scripts/audit15-recall.ts   # 求解器教材型召回基准（三种视
 npm run preview -- --port 4173 &    # 生产包服务
 node scripts/perf14.mjs             # 生产性能 11 项
 node scripts/make-fixtures.mjs      # 重新生成识别测试图（tests/fixtures 可再生，未纳入打包）
-node scripts/make-icons.mjs         # 重新生成品牌 PNG 图标（public/）
+python scripts/make-icons.py        # 从品牌主图导出 PNG 和 Windows ICO（需要 Pillow）
 ```
 
 浏览器脚本依赖 **系统 Edge**（`puppeteer-core`，路径写死在各脚本顶部 `EDGE` 常量）；
@@ -199,3 +199,11 @@ node scripts/make-icons.mjs         # 重新生成品牌 PNG 图标（public/）
 - 不新增无关功能来提高"表面完成度"；不做夸大宣传或过度包装。
 - 需要作者决策的事项（改变发布范围、开通外部服务、删除已验收功能、重建项目）**必须先问**，不得自行执行。
 - 平台专属能力（Qoder Sites 发布、Knowledge、Canvas 等）在非 Qoder 环境不可用，见 `HANDOFF.md` §4。
+
+## Windows 版本交付
+
+用户要求 GraphMind AI 后续每个交付版本均提供 Windows x64 免安装 EXE。使用项目当前版本号命名为 `GraphMind-AI-v<版本号>-win-x64.exe`，随版本交付到当前任务的输出目录。打包生产构建和桌面运行时，使用户双击即可启动。交付前运行项目测试，并验证最终 EXE 的首次启动和关键功能。现有桌面打包入口、启动器与验证脚本位于本工作区的 work 目录。
+
+后续每次交付默认按补丁号顺序递增（1.0.1、1.0.2、1.0.3……）。仅在用户明确指定时调整主版本号或次版本号。
+
+完成正式版本交付时，同步至私有仓库 `cr7cccc/graphmind-ai`。提交源码、版本号和 CHANGELOG，再用 `scripts/publish-windows.ps1` 推送 `main`、创建版本标签并上传同版本 Windows x64 EXE。核对远端提交、标签与 Release 附件后再报告交付完成。

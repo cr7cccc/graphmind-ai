@@ -32,9 +32,9 @@ await page.evaluate(() => localStorage.clear());
 // ---------- 1) 首页案例卡直达该题练习 ----------
 await page.goto(`${BASE}/`, { waitUntil: 'networkidle0' });
 await sleep(700);
-const caseHref = await page.evaluate(() => document.querySelector('.case-card a')?.getAttribute('href') ?? '');
+const caseHref = await page.evaluate(() => document.querySelector('.library-link')?.getAttribute('href') ?? '');
 check('首页案例卡带题号直达练习', /^\/practice\?problem=GM-\d\d$/.test(caseHref), caseHref);
-await page.evaluate(() => document.querySelector('.case-card a').click());
+await page.evaluate(() => document.querySelector('.library-link').click());
 // 练习页为懒加载分块 + 实时几何构建，等待控件出现而不是固定 sleep（避免偶发误判）
 await page.waitForFunction(() => !!document.querySelector('select[aria-label="练习题"]'), { timeout: 25000 }).catch(() => {});
 await sleep(300);
@@ -110,18 +110,21 @@ const exported = await page.evaluate(async () => {
   if (!captured) return { err: '未捕获下载' };
   const svg = await captured;
   const arrow = (svg.match(/class="dim-arrow"[^/]*/g) ?? [])[0] ?? '';
-  const labelSize = /class="view-label"[^>]*font-size="(\d+)"/.exec(svg)?.[1] ?? /font-size="(\d+)"[^>]*class="view-label"/.exec(svg)?.[1] ?? '';
+  const exportedDrawing = new DOMParser().parseFromString(svg, 'image/svg+xml');
+  const labelSize = exportedDrawing.querySelector('.view-label')?.getAttribute('font-size');
+  const dimensionSize = exportedDrawing.querySelector('.dim-text')?.getAttribute('font-size');
   return {
     ok: true,
     arrows: (svg.match(/dim-arrow/g) ?? []).length,
     arrowFilled: /dim-arrow[^>]*fill="#3c4a60"|fill="#3c4a60"[^>]*dim-arrow/.test(svg) || !/class="dim-arrow"[^>]*fill="none"/.test(arrow),
     hasArrowFillNone: /class="dim-arrow"[^>]*fill="none"/.test(svg),
     labelSize,
+    dimensionSize,
     len: svg.length,
   };
 });
 check('导出 SVG 保留实心箭头填充（复审修复）', exported.ok && exported.arrows >= 8 && !exported.hasArrowFillNone, JSON.stringify(exported).slice(0, 160));
-check('导出 SVG 视图标题字号大于尺寸数字（层级未被抹平）', exported.ok && Number(exported.labelSize) >= 14, `label=${exported.labelSize}`);
+check('导出 SVG 视图标题字号大于尺寸数字（层级未被抹平）', exported.ok && Number(exported.labelSize) > Number(exported.dimensionSize), `label=${exported.labelSize}`);
 
 // ---------- 5) 自测答错 → 教学助手使用真实错因 ----------
 await page.goto(`${BASE}/problems`, { waitUntil: 'networkidle0' });

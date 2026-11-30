@@ -33,6 +33,7 @@ page.on('pageerror', (e) => consoleErrors.push(String(e)));
 await page.goto(URL, { waitUntil: 'networkidle0', timeout: 60000 });
 await page.evaluate(() => { const b = [...document.querySelectorAll('.onboard-panel button')].find((x) => x.textContent === '开始学习'); if (b) b.click(); });
 await page.waitForFunction(() => !!window.__GM_VIEWER__ && !!document.querySelector('.viewer3d canvas'), { timeout: 30000 });
+await page.$eval('.viewer3d canvas', (canvas) => canvas.scrollIntoView({ block: 'center', behavior: 'instant' }));
 await sleep(600);
 
 const state = () => page.evaluate(() => window.__GM_VIEWER__.debugState());
@@ -187,8 +188,11 @@ check('窗口缩放 canvas 自适应', Math.abs(w1 - w0) > 20, `${w0.toFixed(0)}
 // 11 移动布局（单列）
 await page.setViewport({ width: 420, height: 860 });
 await sleep(500);
-const cols = await page.evaluate(() => getComputedStyle(document.querySelector('.wb-layout')).gridTemplateColumns.split(' ').length);
-check('移动端单列布局', cols === 1, `cols=${cols}`);
+const mobileLayout = await page.$eval('.wb-layout', (layout) => {
+  const css = getComputedStyle(layout);
+  return css.display === 'flex' && css.flexDirection === 'column';
+});
+check('移动端单列布局', mobileLayout);
 await page.setViewport({ width: 1280, height: 900 });
 await sleep(400);
 

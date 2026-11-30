@@ -34,28 +34,24 @@ const hero = await page.evaluate(() => ({
   h2: document.querySelector('.hero h2')?.textContent ?? '',
   brand: document.querySelector('.hero-brand')?.textContent ?? '',
   cta: [...document.querySelectorAll('.hero-actions a')].map((a) => a.textContent + ':' + a.getAttribute('href')),
-  cases: document.querySelectorAll('.case-card').length,
+  cases: document.querySelectorAll('.library-link').length,
 }));
-check('首页标语与品牌', hero.h2.includes('让每一条线，都有迹可循') && hero.brand.includes('GraphMind'), hero.h2);
-check('立即体验入口', hero.cta.some((c) => c.includes('立即体验:/practice')), hero.cta.join(','));
+check('首页标语与品牌', hero.h2.includes('让工程制图，') && hero.brand.includes('GraphMind'), hero.h2);
+check('立即开始入口', hero.cta.some((c) => c.includes('立即开始:/workbench')), hero.cta.join(','));
 check('典型案例 3 例', hero.cases === 3, `n=${hero.cases}`);
 
 // 对比度（浅色）
 const light = await page.evaluate(() => {
   const cs = getComputedStyle(document.body);
   const muted = getComputedStyle(document.querySelector('.hero-sub'));
-  return { bg: cs.backgroundColor, fg: cs.color, muted: muted.color };
+  return { bg: cs.backgroundColor, fg: cs.color, muted: muted.color, hero: getComputedStyle(document.querySelector('.hero')).backgroundColor };
 });
 const rFg = ratio(parse(light.fg), parse(light.bg));
-const rMuted = ratio(parse(light.muted), [255, 255, 255]);
+const rMuted = ratio(parse(light.muted), parse(light.hero));
 check('正文对比度≥4.5', rFg >= 4.5, rFg.toFixed(2));
 check('次要文字对比度≥4.5', rMuted >= 4.5, rMuted.toFixed(2));
 
-// 工程画布恒白 + 墨色线型（浅/深主题）
-const canvasLight = await page.evaluate(() => {
-  const el = document.querySelector('.hero-stroke.thick');
-  return getComputedStyle(el).stroke;
-});
+// 深色界面的对比度和浅灰工程画布
 await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
 await sleep(300);
 const dark = await page.evaluate(() => {
@@ -75,7 +71,7 @@ const canvasDark = await page.evaluate(() => {
   const hid = getComputedStyle(document.querySelector('.lt-hidden')).stroke;
   return { paper, vis, hid };
 });
-check('深色主题画布仍白纸墨线', canvasDark.paper === 'rgb(255, 255, 255)' && canvasDark.vis === 'rgb(16, 20, 24)' && canvasDark.hid === 'rgb(42, 49, 56)', JSON.stringify(canvasDark));
+check('深色主题画布为浅灰纸色配深色墨线', canvasDark.paper === 'rgb(242, 243, 245)' && canvasDark.vis === 'rgb(16, 20, 24)' && canvasDark.hid === 'rgb(42, 49, 56)', JSON.stringify(canvasDark));
 await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
 await sleep(200);
 
@@ -134,7 +130,7 @@ check('首访引导且dismiss持久', onboardShown === true && onboardAgain === 
 await page2.close();
 
 check('控制台无错误', errors.length === 0, errors.slice(0, 2).join('|').slice(0, 160));
-void canvasLight; void collapse;
+void collapse;
 await browser.close();
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);

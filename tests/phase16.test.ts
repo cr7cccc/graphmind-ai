@@ -50,15 +50,20 @@ test('构建产物自洽：入口与全部本地资源存在，不引用开发�
 });
 
 test('静态图标资源真实存在且为合法 PNG', () => {
-  const files: [string, number][] = [['public/favicon.png', 64], ['public/apple-touch-icon.png', 180], ['public/icon-512.png', 512]];
-  for (const [rel, size] of files) {
+  const files = [
+    ['public/favicon.png', 64, 6],
+    ['public/apple-touch-icon.png', 180, 2],
+    ['public/icon-512.png', 512, 6],
+    ['public/icon-maskable-512.png', 512, 2],
+  ] as const;
+  for (const [rel, size, colorType] of files) {
     assert.ok(existsSync(root + rel), `${rel} 缺失`);
     const buf = readFileSync(root + rel);
     assert.equal(buf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `${rel} 不是 PNG`);
     const w = buf.readUInt32BE(16), h = buf.readUInt32BE(20);
     assert.equal(w, size, `${rel} 宽度 ${w}`);
     assert.equal(h, size, `${rel} 高度 ${h}`);
-    assert.equal(buf[25], 6, `${rel} 必须是 RGBA`);
+    assert.equal(buf[25], colorType, `${rel} 的 PNG 色彩类型与平台要求不一致`);
   }
 });
 
@@ -73,14 +78,14 @@ test('site.webmanifest 合法且指向存在的图标（start_url 相对，可�
   for (const ic of m.icons) assert.ok(existsSync(root + 'public/' + ic.src.replace('./', '')), `manifest 图标缺失：${ic.src}`);
 });
 
-test('云端服务在发布版被显式关闭，且不发起注定失败的请求', () => {
+test('旧托管服务保持关闭，教学助手仅在已配置文本 API 时请求模型', () => {
   assert.equal(CLOUD_TUTOR_ENABLED, false, 'V1.0.0 冻结项：Cloud Agents 未获授权，必须为 false');
   const src = read('src/app/components/TutorPanel.tsx');
-  const gate = src.indexOf('if (!CLOUD_TUTOR_ENABLED)');
-  const fetchCall = src.indexOf("fetch('/functions/v1/app");
-  assert.ok(gate > 0, '缺少云端开关分支');
-  assert.ok(fetchCall > gate, 'fetch 必须位于开关分支之后（关闭时不可达）');
-  assert.match(src, /本版本未启用云端服务/, '界面必须如实说明未启用云端服务');
+  const gate = src.indexOf('if (!textReady)');
+  assert.ok(gate > 0);
+  assert.ok(src.indexOf('await requestAi', gate) > gate);
+  assert.doesNotMatch(src, /\/functions\/v1/);
+  assert.match(src, /离线规则讲解/);
 });
 
 test('前端无密钥与隐私信息泄露', () => {
@@ -117,9 +122,9 @@ test('已验收核心功能冻结：题库/模型/判题权重/自检项数', ()
 test('帮助页限制说明面向使用者且与实现一致（不含测试环境术语）', () => {
   const src = read('src/app/pages/HelpPage.tsx');
   assert.doesNotMatch(src, /requestAnimationFrame|无头浏览器|自动化测试/, '限制说明不得写测试环境细节');
-  assert.match(src, /本版本为离线规则讲解/);
-  assert.match(src, /仅保存在当前浏览器 localStorage/);
+  assert.match(src, /默认使用离线规则讲解/);
+  assert.match(src, /保存在本机/);
   assert.match(src, /不做猜测/);
-  assert.match(src, /status: '未启用'/, '未启用能力必须显式标注');
+  assert.match(src, /主动使用视觉模型时会发送当前图片预览/);
   assert.doesNotMatch(src, /status: '开发中'/, '发布版不得保留含糊的“开发中”标签');
 });

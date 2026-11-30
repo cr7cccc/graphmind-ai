@@ -27,13 +27,6 @@ export function renderViewSVG(g: ViewGraphic, pad = 7): SVGSVGElement {
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.setAttribute('class', 'mini-view');
   svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-  const bg = document.createElementNS(NS, 'rect');
-  bg.setAttribute('x', '0');
-  bg.setAttribute('y', '0');
-  bg.setAttribute('width', String(W));
-  bg.setAttribute('height', String(H));
-  bg.setAttribute('fill', '#ffffff');
-  svg.appendChild(bg);
   for (const s of g.strokes) {
     const p = document.createElementNS(NS, 'path');
     const pts = s.points.map((q) => ({ x: q.x + pad, y: q.y + pad }));

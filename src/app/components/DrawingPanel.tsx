@@ -54,6 +54,7 @@ function DrawingPanelImpl(props: Props) {
   useEffect(() => {
     if (drawing && viewRef.current) {
       viewRef.current.setDrawing(drawing, opts);
+      viewRef.current.seek01(1);
     }
     // opts 变化时同样重设（显隐开关即时生效）
   }, [drawing, opts.showHidden, opts.showCenter, opts.showGuides, opts.showLabels, opts.showDims]);

@@ -1,11 +1,12 @@
 /**
  * WorkbenchPage — 智能绘图工作台。
- * 布局：左侧题目及操作区 / 中间三维模型区 / 右侧二维投影区 / 底部教学步骤与播放控制。
+ * 布局：左侧题目与操作，中间图纸、播放控制和三维模型，右侧参数与助教。
  * 数据流：store（统一几何源 bundle）→ ModelViewer / DrawingPanel / StepsBar 单向同步；
  * 播放控制经共享 DrawingView 实例下发；笔画联动经 onActive/onHover 回传 store 派生高亮。
  */
 import {lazy, Suspense,  useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { AiAnalysis } from '../components/AiAnalysis';
 import { ALL_MODEL_LIBRARY, GENERAL_NOTES } from '../../core/library';
 import { runSelfTest } from '../../core/selftest';
 import { findProblem } from '../../engines/ProblemLibrary';
@@ -50,11 +51,15 @@ export function WorkbenchPage() {
   const [pickInfo, setPickInfo] = useState<PickResult | null>(null);
   const [draftTarget, setDraftTarget] = useState<ViewId>('left');
   const [demoAuto, setDemoAuto] = useState(false);
-  const [mobilePane, setMobilePane] = useState<'3d' | '2d' | 'teach' | 'practice'>('3d');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
   const [showOnboard, setShowOnboard] = useState(() => { try { return localStorage.getItem('gm-onboarded') !== '1'; } catch { return false; } });
   const [searchParams] = useSearchParams();
+  const { hash, key, search } = useLocation();
+  const navigate = useNavigate();
+  const section = workbenchSections.find(({ id }) => hash === '#' + id);
+  const mobilePane = section?.pane ?? '3d';
+
 
   // 题目入口：/workbench?problem=GM-05（题库/练习/记录页跳转携带），载入题面、参数与目标视图
   useEffect(() => {
@@ -83,7 +88,6 @@ export function WorkbenchPage() {
 
   const drawViewRef = useRef<DrawingView | null>(null);
   const viewerRef = useRef<Viewer3D | null>(null);
-  const drawingCardRef = useRef<HTMLElement | null>(null);
   const scrubbing = useRef(false);
   const prevSpecId = useRef(state.specId);
   const [preserveView, setPreserveView] = useState(false);
@@ -264,34 +268,41 @@ export function WorkbenchPage() {
     try { localStorage.setItem('gm-onboarded', '1'); } catch { /* 忽略 */ }
   };
 
+  useEffect(() => {
+    if (!section) return;
+    const frame = requestAnimationFrame(() => document.getElementById(section.id)?.scrollIntoView({ block: 'start' }));
+    return () => cancelAnimationFrame(frame);
+  }, [section, key]);
+
   return (
     <div className={`page workbench-page${fullscreen ? ' fullscreen-mode' : ''}`} data-pane={mobilePane}>
-      <div className="wb-panes" role="group" aria-label="移动端面板切换">
-        {([['3d', '三维'], ['2d', '二维'], ['teach', '教学'], ['practice', '练习']] as const).map(([k, label]) => (
-          <button key={k} className={`seg-btn${mobilePane === k ? ' on' : ''}`} type="button" aria-pressed={mobilePane === k} onClick={() => setMobilePane(k)}>
+      <nav className="wb-section-nav glass-surface glass-toolstrip" aria-label="工作台功能">
+        {workbenchSections.map(({ id, pane, label }) => (
+          <Link key={id} to={{ search, hash: '#' + id }} className={`seg-btn${mobilePane === pane ? ' on' : ''}`}
+            aria-current={mobilePane === pane ? 'location' : undefined}>
             {label}
-          </button>
+          </Link>
         ))}
-      </div>
-      <div className="wb-quickbar">
+      </nav>
+      <div className="wb-quickbar glass-surface glass-toolstrip" data-glass-light>
         <label className="wb-quick-select">
           <span className="sr-only">快速切换题目</span>
           <select value={state.specId} onChange={(e) => dispatch({ type: 'select-model', specId: e.target.value })} aria-label="快速切换题目">
             {ALL_MODEL_LIBRARY.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
         </label>
-        <button className="chip-btn" type="button" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen((o) => !o)}>{sidebarOpen ? '收起侧栏' : '展开侧栏'}</button>
-        <button className="chip-btn" type="button" aria-pressed={fullscreen} onClick={() => setFullscreen((f) => !f)}>{fullscreen ? '退出全屏 (Esc)' : '全屏学习 (F)'}</button>
-        <button className="chip-btn" type="button" onClick={() => setShowOnboard(true)}>使用引导</button>
+        <button className="chip-btn" type="button" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen((o) => !o)}><ToolIcon name="sidebar" />{sidebarOpen ? '收起侧栏' : '展开侧栏'}</button>
+        <button className="chip-btn" type="button" aria-pressed={fullscreen} onClick={() => setFullscreen((f) => !f)}><ToolIcon name="expand" />{fullscreen ? '退出全屏 (Esc)' : '全屏学习 (F)'}</button>
+        <button className="chip-btn" type="button" onClick={() => setShowOnboard(true)}><ToolIcon name="help" />使用引导</button>
         <span className="wb-quick-hint">空格 播放/暂停 · F 全屏 · Esc 退出</span>
       </div>
       {showOnboard && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="初次使用引导">
-          <div className="about-dialog-panel onboard-panel">
+          <div className="about-dialog-panel onboard-panel glass-surface glass-dialog">
             <h3>三步开始学习</h3>
             <ol className="onboard-list">
               <li><b>选例题</b>：左侧模型库或顶部快速切换，选择一道题。</li>
-              <li><b>看推导</b>：中间三维旋转观察，右侧三视图由同一几何源生成；底部逐笔动画按教学顺序演示。</li>
+              <li><b>看推导</b>：在中间查看完整三视图和可旋转的三维模型；用图纸下方的播放控件逐笔查看图线。</li>
               <li><b>自己画</b>：进入“绘图练习”自绘第三视图，提交后获得六类可解释纠错。</li>
             </ol>
             <div className="modal-actions">
@@ -304,7 +315,7 @@ export function WorkbenchPage() {
       <div className={`wb-layout${sidebarOpen ? '' : ' sidebar-collapsed'}`}>
         {/* ---------- 左：题目与操作 ---------- */}
         <aside className="wb-left">
-          <nav className="tabs" role="tablist" aria-label="工作台侧栏">
+          <nav className="tabs glass-surface glass-toolstrip" data-glass-light role="tablist" aria-label="工作台侧栏">
             {([
               ['problem', '题目/操作'],
               ['notes', '知识点'],
@@ -355,33 +366,6 @@ export function WorkbenchPage() {
                 ))}
               </div>
 
-              <div className="param-panel">
-                <div className="source-head">
-                  <h2 className="panel-title">参数化探索</h2>
-                  <button className="ghost-btn small" type="button" onClick={() => dispatch({ type: 'reset-params' })}>恢复默认</button>
-                </div>
-                <p className="panel-hint">拖动滑杆，三维模型、三视图、逐笔动画与教学步骤同步重建。</p>
-                {spec.params.map((p) => {
-                  const max = p.clampMax ? Math.min(p.max, p.clampMax(state.params)) : p.max;
-                  return (
-                    <div className="param-row" key={p.key}>
-                      <div className="param-head">
-                        <label htmlFor={`param-${p.key}`}>{p.label}</label>
-                        <span className="param-val">{state.params[p.key]}</span><span className="param-unit">{p.unit ?? ''}</span>
-                      </div>
-                      <input
-                        id={`param-${p.key}`}
-                        type="range"
-                        min={p.min}
-                        max={max}
-                        step={p.step}
-                        value={Math.min(state.params[p.key], max)}
-                        onChange={(e) => dispatch({ type: 'set-param', key: p.key, value: Number(e.target.value) })}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
             </section>
           )}
 
@@ -457,6 +441,14 @@ export function WorkbenchPage() {
               </button>
               {solveResult && (
                 <div className="solve-result">
+                  <AiAnalysis label="AI 解释求解结果" subject={solveResult} build={() => ({
+                    feature: 'solver',
+                    text: JSON.stringify({
+                      status: solveResult.status,
+                      message: solveResult.message,
+                      candidates: solveResult.candidates.slice(0, 10).map(({ params, score, note }) => ({ params, score, note })),
+                    }),
+                  })} />
                   <div className={`solve-status ${solveResult.status}`}>
                     {solveResult.status === 'matched' ? '✓ 已匹配' : solveResult.status === 'inconsistent' ? '⚠ 视图不自洽' : '△ 无法确定'}
                     <span className="solve-ms">{solveResult.elapsedMs} ms</span>
@@ -481,7 +473,7 @@ export function WorkbenchPage() {
         </aside>
 
         {/* ---------- 中：三维模型 ---------- */}
-        <section className="card viewer-card">
+        <section className="card viewer-card" id="model">
           <div className="card-head">
             <h2>三维模型</h2>
             <div className="tool-group" role="group" aria-label="视角控制">
@@ -524,7 +516,7 @@ export function WorkbenchPage() {
             highlightPoints={highlightPoints}
             onReady={(v) => (viewerRef.current = v)}
             onPick={setPickInfo}
-            onUse2D={() => drawingCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            onUse2D={() => navigate({ search, hash: '#drawing' })}
           />
           </Suspense>
           {pickInfo && (
@@ -539,7 +531,7 @@ export function WorkbenchPage() {
         </section>
 
         {/* ---------- 右：二维投影 ---------- */}
-        <section className="card drawing-card" ref={drawingCardRef}>
+        <section className="card drawing-card" id="drawing">
           <div className="card-head">
             <h2>标准三视图 <span className="sub">同一几何源自动生成</span></h2>
             <div className="tool-group" role="group" aria-label="图样显示控制">
@@ -564,6 +556,7 @@ export function WorkbenchPage() {
               <button className="chip-btn" type="button" onClick={() => drawViewRef.current?.zoomOut()} aria-label="缩小">−</button>
               <button className="chip-btn" type="button" onClick={() => drawViewRef.current?.fit()} aria-label="适配窗口">适配</button>
               <button className="chip-btn" type="button" onClick={() => drawViewRef.current?.zoomIn()} aria-label="放大">＋</button>
+              <button className="chip-btn" type="button" onClick={() => { drawViewRef.current?.pause(); drawViewRef.current?.seek01(1); }}>完整图样</button>
               <button className="chip-btn" type="button" onClick={exportSVG}>导出 SVG</button>
             </div>
           </div>
@@ -587,35 +580,67 @@ export function WorkbenchPage() {
             onPlayState={setPlaying}
           />
         </section>
-      </div>
+        {/* ---------- 底部：教学步骤 + 播放控制 ---------- */}
+        <div className="card wb-bottom">
+          <StepsBar
+            steps={lesson}
+            activeStep={activeStep}
+            stepFirstIndex={stepFirstIndex}
+            playing={playing}
+            progress01={progress01}
+            progressLabel={progressLabel}
+            speed={state.speed}
+            link3d={state.link3d}
+            aiBadge
+            onPlay={() => drawViewRef.current?.toggle()}
+            onStep={() => drawViewRef.current?.step()}
+            onReset={() => drawViewRef.current?.reset()}
+            onSeek={(v) => {
+              scrubbing.current = false;
+              drawViewRef.current?.seek01(v);
+            }}
+            onSpeed={(v) => dispatch({ type: 'set-speed', value: v })}
+            onLink3d={(v) => dispatch({ type: 'set-flag', key: 'link3d', value: v })}
+            onSeekStep={onSeekStep}
+          />
+        </div>
 
-      {/* ---------- 底部：教学步骤 + 播放控制 ---------- */}
-      <div className="card wb-bottom">
-        <StepsBar
-          steps={lesson}
-          activeStep={activeStep}
-          stepFirstIndex={stepFirstIndex}
-          playing={playing}
-          progress01={progress01}
-          progressLabel={progressLabel}
-          speed={state.speed}
-          link3d={state.link3d}
-          aiBadge
-          onPlay={() => drawViewRef.current?.toggle()}
-          onStep={() => drawViewRef.current?.step()}
-          onReset={() => drawViewRef.current?.reset()}
-          onSeek={(v) => {
-            scrubbing.current = false;
-            drawViewRef.current?.seek01(v);
-          }}
-          onSpeed={(v) => dispatch({ type: 'set-speed', value: v })}
-          onLink3d={(v) => dispatch({ type: 'set-flag', key: 'link3d', value: v })}
-          onSeekStep={onSeekStep}
-        />
+        <aside className="wb-inspector" aria-label="属性与助教">
+          <section className="card inspector-params glass-surface glass-inspector" data-glass-light>
+              <div className="param-panel">
+                <div className="source-head">
+                  <h2 className="panel-title">参数化探索</h2>
+                  <button className="ghost-btn small" type="button" onClick={() => dispatch({ type: 'reset-params' })}>恢复默认</button>
+                </div>
+                <p className="panel-hint">拖动滑杆，三维模型、三视图、逐笔动画与教学步骤同步重建。</p>
+                {spec.params.map((p) => {
+                  const max = p.clampMax ? Math.min(p.max, p.clampMax(state.params)) : p.max;
+                  return (
+                    <div className="param-row" key={p.key}>
+                      <div className="param-head">
+                        <label htmlFor={`param-${p.key}`}>{p.label}</label>
+                        <span className="param-val">{state.params[p.key]}</span><span className="param-unit">{p.unit ?? ''}</span>
+                      </div>
+                      <input
+                        id={`param-${p.key}`}
+                        type="range"
+                        min={p.min}
+                        max={max}
+                        step={p.step}
+                        value={Math.min(state.params[p.key], max)}
+                        onChange={(e) => dispatch({ type: 'set-param', key: p.key, value: Number(e.target.value) })}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+          </section>
+          <div id="tutor"><TutorPanel ctx={tutorCtx} openFromNavigation={hash === '#tutor' ? key : undefined} /></div>
+        </aside>
       </div>
 
       {/* ---------- 阶段07：逐笔制图动画（第三视图） ---------- */}
-      <section className="card draft-card">
+      <section className="card draft-card" id="draft">
         <div className="card-head">
           <h2>逐笔制图动画 <span className="sub">跟着一步一步画出第三视图</span></h2>
         </div>
@@ -630,7 +655,23 @@ export function WorkbenchPage() {
       </section>
 
       {/* ---------- 阶段10：AI 教学助手 ---------- */}
-      <TutorPanel ctx={tutorCtx} />
     </div>
   );
+}
+
+const workbenchSections = [
+  { id: 'drawing', pane: '2d', label: '工程制图' },
+  { id: 'model', pane: '3d', label: '三维建模' },
+  { id: 'draft', pane: 'teach', label: '逐笔教学' },
+  { id: 'tutor', pane: 'practice', label: 'AI 助教' },
+] as const;
+
+const toolPaths = {
+  sidebar: 'M3 4.5h18v15H3zM9 4.5v15',
+  expand: 'M9 4H4v5m11-5h5v5m0 6v5h-5m-6 0H4v-5',
+  help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-2.3-11a2.4 2.4 0 1 1 3.7 2c-.9.55-1.4.9-1.4 2m0 2.6h.01',
+};
+
+function ToolIcon({ name }: { name: keyof typeof toolPaths }) {
+  return <svg className="glass-tool-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={toolPaths[name]} /></svg>;
 }

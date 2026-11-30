@@ -36,20 +36,20 @@ await page.evaluate(() => { const b = [...document.querySelectorAll('.onboard-pa
 await sleep(900);
 let o = await overflow();
 check('390px 无横向溢出', o.sw <= o.cw + 1, JSON.stringify(o));
-const panesVisible = await page.evaluate(() => getComputedStyle(document.querySelector('.wb-panes')).display !== 'none');
+const panesVisible = await page.evaluate(() => getComputedStyle(document.querySelector('.wb-section-nav')).display !== 'none');
 check('390px 面板切换器可见', panesVisible);
 const paneHide = await page.evaluate(async () => {
-  const click = (t) => [...document.querySelectorAll('.wb-panes button')].find((b) => b.textContent === t).click();
+  const click = (hash) => document.querySelector(`.wb-section-nav a[href$="${hash}"]`).click();
   const vis = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e).display !== 'none' : false; };
-  click('二维');
+  click('#drawing');
   await new Promise((r) => setTimeout(r, 350));
   return { twoD: vis('.drawing-card'), threeD: vis('.viewer-card'), bottom: vis('.wb-bottom') };
 });
 check('390px 切到“二维”仅显示图纸面板', paneHide.twoD && !paneHide.threeD && !paneHide.bottom, JSON.stringify(paneHide));
-const tapBad = await tapSizes(['.wb-panes .seg-btn', '.viewer-card .chip-btn', '.viewer-tools .seg-btn', '.wb-bottom .step-chip']);
+const tapBad = await tapSizes(['.wb-section-nav .seg-btn', '.viewer-card .chip-btn', '.viewer-tools .seg-btn', '.wb-bottom .step-chip']);
 check('390px 触控目标达标(≥40h/≥32w)', tapBad.length === 0, tapBad.join('|'));
 const landscape = await page.evaluate(async () => {
-  [...document.querySelectorAll('.wb-panes button')].find((b) => b.textContent === '三维')?.click();
+  document.querySelector('.wb-section-nav a[href$="#model"]')?.click();
   await new Promise((r) => setTimeout(r, 500));
   const el = document.querySelector('.viewer-card .viewer3d');
   return { h: Math.round(el ? el.getBoundingClientRect().height : 0) };
@@ -107,13 +107,14 @@ await page.setViewport({ width: 1440, height: 900 });
 await page.goto('http://127.0.0.1:5173/workbench', { waitUntil: 'networkidle0' });
 await sleep(900);
 const desktop = await page.evaluate(() => ({
-  panes: getComputedStyle(document.querySelector('.wb-panes')).display === 'none',
+  panes: getComputedStyle(document.querySelector('.wb-section-nav')).display !== 'none',
   cols: getComputedStyle(document.querySelector('.wb-layout')).gridTemplateColumns.split(' ').length,
   three: getComputedStyle(document.querySelector('.viewer-card')).display !== 'none',
   two: getComputedStyle(document.querySelector('.drawing-card')).display !== 'none',
   bottom: getComputedStyle(document.querySelector('.wb-bottom')).display !== 'none',
+  inspector: getComputedStyle(document.querySelector('.wb-inspector')).display !== 'none',
 }));
-check('1440px 保留多面板工作台', desktop.panes && desktop.cols === 3 && desktop.three && desktop.two && desktop.bottom, JSON.stringify(desktop));
+check('1440px 四栏并排，图纸、三维、时间轴和属性均可用', desktop.panes && desktop.cols === 4 && desktop.three && desktop.two && desktop.bottom && desktop.inspector, JSON.stringify(desktop));
 
 // ---------- 性能实测 ----------
 const cache = await page.evaluate(async () => {

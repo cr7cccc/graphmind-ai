@@ -17,7 +17,6 @@ export function MiniView({ graphic, pad = 7, title }: { graphic: ViewGraphic; pa
   const H = graphic.h + pad * 2;
   return (
     <svg className="mini-view" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={title ?? '视图'}>
-      <rect x={0} y={0} width={W} height={H} fill="#ffffff" />
       {graphic.strokes.map((s, i) => (
         <path
           key={i}

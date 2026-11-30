@@ -6,9 +6,7 @@
  * 手动增/删/移/改线段与尺寸录入 → 不确定项必须确认 → 确认后交第三视图求解引擎 →
  * 展示候选/缺失视图/验证结果。
  *
- * 诚实声明：Cloud Agents 托管会话契约为文本块、无已验证视觉输入路径（核查见 RECOGNITION.md），
- * 故自动识别为本地确定性 CV 候选；尺寸文字 OCR 与曲线不支持，需人工录入/描线。
- * 图片仅存于本页内存，不上传服务器、不长期保存。
+ * 自动识别使用本地确定性 CV。用户可主动将缩放预览交给已配置的视觉模型获取校正建议。
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { binarize, otsu, recognize, type BinaryImage, type DetectedSegment } from '../../core/imagecv';
@@ -17,6 +15,9 @@ import { runSolver, SOLVER_CANCELLED, type SolverHandle } from '../solverRunner'
 import type { ViewId } from '../../core/types';
 import type { ViewGraphic } from '../../core/exercise';
 import { MiniView } from '../components/MiniView';
+import { AiAnalysis } from '../components/AiAnalysis';
+import { explainSolver } from '../aiGeometry';
+import { useAi } from '../ai';
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_DIM = 1200;
@@ -35,16 +36,25 @@ interface Region {
   h: number;
 }
 
+interface DrawingWork {
+  image: HTMLImageElement;
+  rotation: number;
+  bin: BinaryImage;
+  canvas: HTMLCanvasElement;
+}
+
 type Mode = 'inspect' | 'add' | 'move' | 'region';
+type UploadPhase = 'empty' | 'loading' | 'ready' | 'failed';
 
 const VIEW_LABEL: Record<ViewId, string> = { front: '主视图', top: '俯视图', left: '左视图' };
 
 export function RecognizePage() {
+  const { available: aiAvailable } = useAi();
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string>('');
-  const [img, setImg] = useState<HTMLImageElement | null>(null);
-  const [work, setWork] = useState<{ bin: BinaryImage; canvas: HTMLCanvasElement } | null>(null);
-  const [rotate, setRotate] = useState(0);
+  const [work, setWork] = useState<DrawingWork | null>(null);
+  const [uploadPhase, setUploadPhase] = useState<UploadPhase>('empty');
+  const canUseWork = work !== null && uploadPhase === 'ready';
   const [zoom, setZoom] = useState(1);
   const [regions, setRegions] = useState<Record<ViewId, Region | null>>({ front: null, top: null, left: null });
   const [regionEdit, setRegionEdit] = useState<ViewId>('front');
@@ -55,93 +65,95 @@ export function RecognizePage() {
   const [scaleManual, setScaleManual] = useState('');
   const [outcome, setOutcome] = useState<SolverOutcome | null>(null);
   const solveRef = useRef<SolverHandle | null>(null);
-  useEffect(() => () => solveRef.current?.cancel(), []);
+  const readRef = useRef<AbortController | null>(null);
+  const recognizeTimer = useRef<number | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  useEffect(() => () => {
+    const handle = solveRef.current;
+    solveRef.current = null;
+    handle?.cancel();
+    readRef.current?.abort();
+    if (recognizeTimer.current !== null) window.clearTimeout(recognizeTimer.current);
+  }, []);
   const [notes, setNotes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const visionSubject = useMemo(() => ({ work, regions, dims, segs }), [work, regions, dims, segs]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<{ kind: 'region' | 'move'; start: { x: number; y: number }; segId?: number; end?: 'a' | 'b' } | null>(null);
   const addPending = useRef<{ x: number; y: number } | null>(null);
   const nextId = useRef(1);
 
-  // 上传
-  const onFile = async (f: File | null) => {
-    setError(null);
-    setOutcome(null);
-    setSegs([]);
-    if (!f) return;
-    if (!ACCEPT.includes(f.type)) {
-      setError(`格式不支持：${f.type || f.name}。仅接受 JPG / PNG / WebP。`);
-      return;
-    }
-    if (f.size > MAX_BYTES) {
-      setError(`图片体积 ${(f.size / 1024 / 1024).toFixed(1)} MB 超过 8 MB 限制，请压缩后重试。`);
-      return;
-    }
-    setStatus('读取图片…');
-    try {
-      const url = URL.createObjectURL(f);
-      const image = new Image();
-      await new Promise<void>((res, rej) => {
-        image.onload = () => res();
-        image.onerror = () => rej(new Error('图片解码失败'));
-        image.src = url;
-      });
-      URL.revokeObjectURL(url);
-      setImg(image);
-      setRotate(0);
-      setRegions({ front: null, top: null, left: null });
-      setStatus('');
-    } catch (e) {
-      setError(`上传失败：${e instanceof Error ? e.message : String(e)}`);
-      setStatus('');
-    }
+  const stopDrawingTasks = () => {
+    const handle = solveRef.current;
+    solveRef.current = null;
+    handle?.cancel();
+    if (recognizeTimer.current !== null) window.clearTimeout(recognizeTimer.current);
+    recognizeTimer.current = null;
+    dragRef.current = null;
+    addPending.current = null;
+    setBusy(false);
   };
 
-  // 工作画布（旋转 + 尺寸上限）
-  useEffect(() => {
-    if (!img) return;
-    const scale = Math.min(1, MAX_DIM / Math.max(img.naturalWidth, img.naturalHeight));
-    const w = Math.max(1, Math.round(img.naturalWidth * scale));
-    const h = Math.max(1, Math.round(img.naturalHeight * scale));
-    const rot = ((rotate % 360) + 360) % 360;
-    const swap = rot === 90 || rot === 270;
-    const cw = swap ? h : w;
-    const ch = swap ? w : h;
-    const canvas = document.createElement('canvas');
-    canvas.width = cw;
-    canvas.height = ch;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      setError('当前浏览器不支持 Canvas 2D，无法处理图片。');
-      return;
-    }
-    ctx.save();
-    ctx.translate(cw / 2, ch / 2);
-    ctx.rotate((rot * Math.PI) / 180);
-    ctx.drawImage(img, -w / 2, -h / 2, w, h);
-    ctx.restore();
-    const data = ctx.getImageData(0, 0, cw, ch).data;
-    const gray = new Uint8Array(cw * ch);
-    for (let i = 0; i < gray.length; i++) {
-      gray[i] = Math.round(0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]);
-    }
-    const bin = binarize(gray, cw, ch, otsu(gray));
-    setWork({ bin, canvas });
-    setSegs([]);
-    setOutcome(null);
-  }, [img, rotate]);
-
-  // 默认区域：三等分竖排（主/俯/左 常见布局近似），用户可拖改
-  useEffect(() => {
-    if (!work) return;
-    const { w, h } = work.bin;
+  const replaceWork = (next: DrawingWork) => {
+    const { w, h } = next.bin;
+    setWork(next);
     setRegions({
       front: { x: w * 0.05, y: h * 0.05, w: w * 0.42, h: h * 0.42 },
       top: { x: w * 0.05, y: h * 0.52, w: w * 0.42, h: h * 0.42 },
       left: { x: w * 0.53, y: h * 0.05, w: w * 0.42, h: h * 0.42 },
     });
-  }, [work]);
+    setSegs([]);
+    setSelected(null);
+    setNotes([]);
+    setOutcome(null);
+    nextId.current = 1;
+  };
+
+  const onFile = async (file: File) => {
+    readRef.current?.abort();
+    const read = new AbortController();
+    readRef.current = read;
+    stopDrawingTasks();
+    setUploadPhase('loading');
+    setError(null);
+    setStatus('读取图片…');
+    try {
+      if (!ACCEPT.includes(file.type)) throw new Error(`格式不支持：${file.type || file.name}。仅接受 JPG / PNG / WebP。`);
+      if (file.size > MAX_BYTES) throw new Error(`图片体积 ${(file.size / 1024 / 1024).toFixed(1)} MB 超过 8 MB 限制，请压缩后重试。`);
+      const image = await decodeDrawing(file, read.signal);
+      if (read.signal.aborted || readRef.current !== read) return;
+      const next = prepareDrawing(image, 0);
+      replaceWork(next);
+      setDims({ L: '', W: '', H: '' });
+      setScaleManual('');
+      setZoom(1);
+      setRegionEdit('front');
+      setMode('inspect');
+      setUploadPhase('ready');
+      setStatus(`图片已载入：${file.name}`);
+    } catch (failure) {
+      if (read.signal.aborted || readRef.current !== read) return;
+      setError(`上传失败：${failure instanceof Error ? failure.message : String(failure)}`);
+      setUploadPhase('failed');
+      setStatus('');
+    } finally {
+      if (readRef.current === read) readRef.current = null;
+    }
+  };
+
+  const rotateDrawing = () => {
+    if (!canUseWork || readRef.current) return;
+    try {
+      const next = prepareDrawing(work.image, (work.rotation + 90) % 360);
+      stopDrawingTasks();
+      replaceWork(next);
+      setStatus('');
+      setError(null);
+    } catch (failure) {
+      setError(`旋转失败：${failure instanceof Error ? failure.message : String(failure)}`);
+    }
+  };
 
   // 绘制叠加
   useEffect(() => {
@@ -192,7 +204,7 @@ export function RecognizePage() {
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (!work) return;
+    if (!canUseWork || readRef.current) return;
     const p = toImage(e);
     (e.target as Element).setPointerCapture(e.pointerId);
     if (mode === 'region') {
@@ -236,7 +248,7 @@ export function RecognizePage() {
 
   const onPointerMove = (e: React.PointerEvent) => {
     const d = dragRef.current;
-    if (!d || !work) return;
+    if (!d || !canUseWork || readRef.current) return;
     const p = toImage(e);
     if (d.kind === 'region') {
       const x = Math.min(d.start.x, p.x), y = Math.min(d.start.y, p.y);
@@ -255,12 +267,13 @@ export function RecognizePage() {
 
   // 识别
   const runRecognize = () => {
-    if (!work) return;
+    if (!canUseWork || readRef.current || busy) return;
     setBusy(true);
     setError(null);
     setStatus('识别中（Otsu + Hough）…');
     const t0 = performance.now();
-    window.setTimeout(() => {
+    recognizeTimer.current = window.setTimeout(() => {
+      recognizeTimer.current = null;
       try {
         const out: Seg[] = [];
         const allNotes = new Set<string>();
@@ -329,6 +342,7 @@ export function RecognizePage() {
   };
 
   const runSolve = () => {
+    if (!canUseWork || readRef.current || busy) return;
     setError(null);
     if (scale <= 0) {
       setError('缺少比例：请录入总长 L（mm）或手动比例 mm/px。');
@@ -345,15 +359,18 @@ export function RecognizePage() {
       return;
     }
     const combo: ViewCombo = present.includes('front') && present.includes('top') ? 'front-top' : present.includes('front') && present.includes('left') ? 'front-left' : 'top-left';
+    setOutcome(null);
     setBusy(true);
     setStatus('求解中（约束 + 视觉壳 + 重投影验证）…');
-    solveRef.current?.cancel();
     const handle = runSolver(
       { combo, views, constraints: { allowCurved: false }, budget: { maxCandidates: 1500, maxMs: 6000 } },
-      (n) => setStatus(`求解中（约束 + 视觉壳 + 重投影验证）… 已评估 ${n} 个候选`),
+      (n) => {
+        if (solveRef.current === handle) setStatus(`求解中（约束 + 视觉壳 + 重投影验证）… 已评估 ${n} 个候选`);
+      },
     );
     solveRef.current = handle;
     void handle.promise.then((res) => {
+      if (solveRef.current !== handle) return;
       solveRef.current = null;
       setBusy(false);
       if (res === SOLVER_CANCELLED) {
@@ -367,6 +384,14 @@ export function RecognizePage() {
   };
 
   const selectedSeg = segs.find((s) => s.id === selected) ?? null;
+  const buildVisionRequest = () => {
+    if (!canUseWork || readRef.current) throw new Error('请先确认当前图纸。');
+    return {
+      feature: 'vision' as const,
+      text: JSON.stringify({ task: '辅助人工校正工程图', regions, dimensions: dims, localSegmentCount: segs.length }),
+      image: work.canvas.toDataURL('image/jpeg', 0.82),
+    };
+  };
 
   return (
     <div className="page recognize-page">
@@ -374,7 +399,7 @@ export function RecognizePage() {
         <h2>图纸上传 · 识别 · 校正</h2>
         <p className="page-sub">
           上传 JPG/PNG/WebP（≤8MB）→ 标记视图区域 → 确定性 CV 候选识别 → 叠加检查与手动校正 → 确认后交求解引擎。
-          识别仅为候选数据，须经几何约束与重投影验证；图片仅存本页内存，不上传、不长期保存。
+          本地识别只生成待校正的候选。主动点击 AI 分析时，才会向已配置的服务发送当前图片预览。
         </p>
         <p className="panel-hint">
           能力核查：Qoder Cloud Agents 已配置但托管会话契约为文本块、无已验证视觉输入路径，且后端开通需另行授权；
@@ -383,29 +408,44 @@ export function RecognizePage() {
       </div>
 
       {error && <div className="solve-banner contradiction" role="alert"><b>反馈</b><p>{error}</p></div>}
-      {status && <p className="panel-hint" role="status">{status}</p>}
+      <p className="panel-hint rec-status" role="status">{status}</p>
 
       <div className="rec-toolbar">
-        <label className="primary-btn small">
-          上传图片
-          <input type="file" accept={ACCEPT.join(',')} style={{ display: 'none' }} onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
-        </label>
-        <button className="chip-btn" type="button" disabled={!work} onClick={() => setRotate((r) => r + 90)}>旋转90°</button>
+        <button className="primary-btn small rec-upload" type="button" onClick={() => fileInput.current?.click()}>上传图片</button>
+        <input ref={fileInput} type="file" hidden accept={ACCEPT.join(',')} onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          if (!file) return;
+          event.currentTarget.value = '';
+          void onFile(file);
+        }} />
+        <button className="chip-btn" type="button" disabled={!canUseWork} onClick={rotateDrawing}>旋转90°</button>
         <label className="draft-speed">缩放
-          <input type="range" min={0.4} max={2.5} step={0.1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} disabled={!work} />
+          <input type="range" min={0.4} max={2.5} step={0.1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} disabled={!canUseWork} />
         </label>
         <div className="seg-group" role="group" aria-label="编辑模式">
           {(['inspect', 'add', 'move', 'region'] as Mode[]).map((m) => (
-            <button key={m} className={`seg-btn${mode === m ? ' on' : ''}`} type="button" onClick={() => setMode(m)}>
+            <button key={m} className={`seg-btn${mode === m ? ' on' : ''}`} type="button" disabled={!canUseWork} onClick={() => setMode(m)}>
               {m === 'inspect' ? '检查' : m === 'add' ? '添加线' : m === 'move' ? '移动端点' : '划区域'}
             </button>
           ))}
         </div>
-        <select value={regionEdit} onChange={(e) => setRegionEdit(e.target.value as ViewId)} aria-label="当前区域">
+        <select value={regionEdit} onChange={(e) => setRegionEdit(e.target.value as ViewId)} aria-label="当前区域" disabled={!canUseWork}>
           {(Object.keys(VIEW_LABEL) as ViewId[]).map((v) => <option key={v} value={v}>{VIEW_LABEL[v]}</option>)}
         </select>
-        <button className="primary-btn small" type="button" disabled={!work || busy} onClick={runRecognize}>识别候选</button>
+        <button className="primary-btn small" type="button" disabled={!canUseWork || busy} onClick={runRecognize}>识别候选</button>
       </div>
+
+      {work && !canUseWork && (
+        <div className="solve-banner">
+          <b>上一张图纸</b>
+          <p>{uploadPhase === 'loading' ? '正在读取新图纸。' : '选择继续使用上一张后，可恢复识别、编辑和求解。'}</p>
+          {uploadPhase === 'failed' && <button className="chip-btn" type="button" onClick={() => {
+            setUploadPhase('ready');
+            setError(null);
+            setStatus('已恢复上一张图纸。');
+          }}>继续使用上一张</button>}
+        </div>
+      )}
 
       {work && (
         <div className="rec-body">
@@ -416,10 +456,11 @@ export function RecognizePage() {
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
-              aria-label="图纸与识别叠加"
+              aria-label={canUseWork ? '图纸与识别叠加' : '上一张图纸'}
+              aria-disabled={!canUseWork}
             />
           </div>
-          <aside className="rec-side">
+          <fieldset className="rec-side" aria-label="图纸校正" disabled={!canUseWork}>
             <h3 className="panel-title">尺寸与比例</h3>
             <div className="solver-dims">
               <label>L(mm)<input value={dims.L} onChange={(e) => setDims({ ...dims, L: e.target.value })} inputMode="decimal" /></label>
@@ -454,16 +495,23 @@ export function RecognizePage() {
             )}
 
             <button className="primary-btn" type="button" disabled={busy || segs.length === 0} onClick={runSolve}>确认并求解第三视图</button>
-            {busy && <button className="chip-btn" type="button" onClick={() => solveRef.current?.cancel()}>取消求解</button>}
+            {busy && solveRef.current && <button className="chip-btn" type="button" onClick={() => solveRef.current?.cancel()}>取消求解</button>}
             {notes.length > 0 && (
               <ul className="bank-errors">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
             )}
-          </aside>
+          </fieldset>
         </div>
       )}
 
-      {outcome && (
+      {canUseWork && aiAvailable && (
         <section className="card bank-detail">
+          <h3 className="panel-title">视觉校正建议</h3>
+          <AiAnalysis label="AI 分析当前图片" mode="vision" subject={visionSubject} build={buildVisionRequest} />
+        </section>
+      )}
+      {canUseWork && outcome && (
+        <section className="card bank-detail">
+          <AiAnalysis label="AI 解释求解结果" subject={outcome} build={() => explainSolver(outcome)} />
           <div className={`solve-banner ${outcome.status}`}>
             <b>求解判定：{outcome.status}</b>
             <p>{outcome.message}</p>
@@ -486,6 +534,49 @@ export function RecognizePage() {
       )}
     </div>
   );
+}
+
+async function decodeDrawing(file: File, signal: AbortSignal): Promise<HTMLImageElement> {
+  signal.throwIfAborted();
+  const url = URL.createObjectURL(file);
+  const image = new Image();
+  let abort: () => void = () => {};
+  try {
+    await new Promise<void>((resolve, reject) => {
+      abort = () => reject(signal.reason);
+      signal.addEventListener('abort', abort, { once: true });
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error('图片解码失败'));
+      image.src = url;
+    });
+    return image;
+  } finally {
+    signal.removeEventListener('abort', abort);
+    image.onload = image.onerror = null;
+    if (signal.aborted) image.removeAttribute('src');
+    URL.revokeObjectURL(url);
+  }
+}
+
+function prepareDrawing(image: HTMLImageElement, rotation: number): DrawingWork {
+  const scale = Math.min(1, MAX_DIM / Math.max(image.naturalWidth, image.naturalHeight));
+  const w = Math.max(1, Math.round(image.naturalWidth * scale));
+  const h = Math.max(1, Math.round(image.naturalHeight * scale));
+  const swap = rotation === 90 || rotation === 270;
+  const canvas = document.createElement('canvas');
+  canvas.width = swap ? h : w;
+  canvas.height = swap ? w : h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('当前浏览器不支持 Canvas 2D。');
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((rotation * Math.PI) / 180);
+  ctx.drawImage(image, -w / 2, -h / 2, w, h);
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  const gray = new Uint8Array(canvas.width * canvas.height);
+  for (let i = 0; i < gray.length; i++) {
+    gray[i] = Math.round(0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]);
+  }
+  return { image, rotation, bin: binarize(gray, canvas.width, canvas.height, otsu(gray)), canvas };
 }
 
 function distToSeg(p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): number {

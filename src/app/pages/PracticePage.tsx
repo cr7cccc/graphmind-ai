@@ -13,6 +13,7 @@ import type { RawSeg } from '../../core/normalize2d';
 import type { Point2, Vec3, ViewId } from '../../core/types';
 import { storage } from '../../engines/StorageService';
 import { MiniView } from '../components/MiniView';
+import { AiAnalysis } from '../components/AiAnalysis';
 import { extractView } from '../../core/exercise';
 const ModelViewer = lazy(() => import('../components/ModelViewer'));
 import { buildBundle } from '../../engines/GeometryEngine';
@@ -284,7 +285,7 @@ export function PracticePage() {
               <button className="chip-btn" type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }}>复位视图</button>
               <button className="primary-btn small" type="button" onClick={submit} disabled={segs.length === 0}>提交判题</button>
             </div>
-            <svg
+            <div className="practice-paper"><svg
               ref={svgRef}
               className="practice-canvas"
               viewBox={`${-pan.x} ${-pan.y} ${W / zoom} ${H / zoom}`}
@@ -295,12 +296,11 @@ export function PracticePage() {
               onPointerLeave={onUp}
               aria-label="第三视图绘图画布"
             >
-              <rect x={0} y={0} width={W} height={H} fill="#fff" />
               {Array.from({ length: Math.floor(W / GRID) + 1 }, (_, i) => (
-                <line key={`v${i}`} x1={i * GRID} y1={0} x2={i * GRID} y2={H} stroke="#eef2f8" strokeWidth={0.2} />
+                <line key={`v${i}`} x1={i * GRID} y1={0} x2={i * GRID} y2={H} stroke={i % 5 === 0 ? '#c8cbd1' : '#dedfe3'} strokeWidth={0.25} />
               ))}
               {Array.from({ length: Math.floor(H / GRID) + 1 }, (_, i) => (
-                <line key={`h${i}`} x1={0} y1={i * GRID} x2={W} y2={i * GRID} stroke="#eef2f8" strokeWidth={0.2} />
+                <line key={`h${i}`} x1={0} y1={i * GRID} x2={W} y2={i * GRID} stroke={i % 5 === 0 ? '#c8cbd1' : '#dedfe3'} strokeWidth={0.25} />
               ))}
               {(mode === 'compare' || showAnswer) && loaded.answer.strokes.filter((s) => s.type !== 'center').map((s, i) => (
                 <polyline key={`a${i}`} points={s.points.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#9db4d0" strokeWidth={0.5} strokeDasharray={s.type === 'hidden' ? '2 1.5' : undefined} />
@@ -312,7 +312,7 @@ export function PracticePage() {
               {result && result.items.map((it, i) => (
                 <line key={`f${i}`} x1={it.a.x} y1={it.a.y} x2={it.b.x} y2={it.b.y} stroke={KIND_COLOR[it.kind]} strokeWidth={1.1} strokeDasharray={it.kind === 'missing' ? '3 2' : undefined} opacity={0.85} onClick={() => linkItem(it.a, it.b)} style={{ cursor: 'pointer' }} />
               ))}
-            </svg>
+            </svg></div>
             <div className="practice-legend">
               {Object.keys(KIND_COLOR).map((k) => (
                 <span key={k}><i style={{ background: KIND_COLOR[k] }} />{KIND_LABEL[k]}</span>
@@ -349,6 +349,17 @@ export function PracticePage() {
                   ))}
                 </ul>
                 <p className="panel-hint">点击画布上的反馈线可联动三维对应部位。</p>
+                <AiAnalysis label="AI 给出纠错建议" subject={result} build={() => ({
+                  feature: 'practice',
+                  text: JSON.stringify({
+                    problem: loaded.problem.name,
+                    target: loaded.problem.targetView,
+                    score: result.score,
+                    basis: result.basis,
+                    scope: result.boundaryNote,
+                    errors: result.items.filter((item) => item.kind !== 'correct').slice(0, 24).map(({ kind, reason, a, b }) => ({ kind, reason, a, b })),
+                  }),
+                })} />
               </div>
             )}
             <div className="card">

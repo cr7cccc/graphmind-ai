@@ -2,8 +2,9 @@
  * App — 路由与全局布局（顶栏导航 / 页脚 / 关于对话框）。
  * 页面：首页 / 工作台 / 交互题库 / 学习记录 / 帮助。
  */
-import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { useGlassLighting } from './useGlassLighting';
 import { HomePage } from './pages/HomePage';
 import { ProblemsPage } from './pages/ProblemsPage';
 
@@ -39,6 +40,7 @@ const HelpPage = lazyRetry('帮助', importHelp);
 const SolverPage = lazyRetry('求解工作台', importSolver);
 const RecognizePage = lazyRetry('识别校正', importRecognize);
 const PracticePage = lazyRetry('绘图练习', importPractice);
+const AiSettingsPage = lazyRetry('AI API 设置', () => import('./pages/AiSettingsPage').then((module) => ({ default: module.AiSettingsPage })));
 
 /** 导航预取：指针按下即启动分块请求，点击后几乎无等待（已加载则浏览器/模块缓存直接命中） */
 const PREFETCH: Record<string, () => void> = {
@@ -59,8 +61,8 @@ const NAV = [
   { to: '/problems', label: '题库', end: false },
   { to: '/solver', label: '求解', end: false },
   { to: '/recognize', label: '识别校正', end: false },
-  { to: '/practice', label: '绘图练习', end: false },
-  { to: '/records', label: '学习记录', end: false },
+  { to: '/practice', label: '练习中心', end: false },
+  { to: '/ai-settings', label: 'API 设置', end: false },
   { to: '/help', label: '帮助', end: false },
 ];
 
@@ -81,10 +83,25 @@ function useTheme() {
   return { theme, toggle };
 }
 
-function AboutDialog({ onClose }: { onClose: () => void }) {
+function AboutDialog({ onDismiss }: { onDismiss: () => void }) {
+  const [closing, setClosing] = useState(false);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => { closeButton.current?.focus(); }, []);
+  useEffect(() => {
+    if (!closing) return;
+    const timeout = window.setTimeout(onDismiss, 180);
+    return () => clearTimeout(timeout);
+  }, [closing, onDismiss]);
+  const close = () => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) onDismiss();
+    else setClosing(true);
+  };
   return (
-    <div className="modal-backdrop" onClick={onClose} role="presentation">
-      <div className="about-dialog-panel" role="dialog" aria-modal="true" aria-label="关于" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-backdrop" data-closing={closing || undefined} onClick={close} role="presentation">
+      <div className="about-dialog-panel glass-surface glass-dialog" role="dialog" aria-modal="true" aria-label="关于" data-glass-light onClick={(e) => e.stopPropagation()} onKeyDown={(e) => {
+        if (e.key === 'Escape') { e.stopPropagation(); close(); }
+        if (e.key === 'Tab') { e.preventDefault(); closeButton.current?.focus(); }
+      }}>
         <h2>关于 GraphMind AI</h2>
         <p><strong>智绘 · 智能工程图学教学平台</strong>，面向工程图学（画法几何）课程的交互式学习工作台。</p>
         <ul>
@@ -92,9 +109,9 @@ function AboutDialog({ onClose }: { onClose: () => void }) {
           <li><strong>数学正确的投影</strong>：第一角投影（GB），BVH 射线可见性判定区分粗实线与虚线，长对正 / 高平齐 / 宽相等由坐标映射保证。</li>
           <li><strong>逐笔动画 + 3D 联动</strong>：每一笔图线可回溯到三维棱线，双向高亮。</li>
         </ul>
-        <p className="about-meta">版本 {APP_VERSION} · React + Three.js + TypeScript · 无前端密钥 · 数据仅存于本机浏览器</p>
+        <p className="about-meta">版本 {APP_VERSION} · React + Three.js + TypeScript · 学习记录保存在本机</p>
         <div className="modal-actions">
-          <button className="primary-btn" type="button" onClick={onClose}>关闭</button>
+          <button className="primary-btn" type="button" ref={closeButton} onClick={close}>关闭</button>
         </div>
       </div>
     </div>
@@ -104,7 +121,31 @@ function AboutDialog({ onClose }: { onClose: () => void }) {
 export function App() {
   const { theme, toggle } = useTheme();
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
+  const shell = useRef<HTMLDivElement>(null);
+  const topbar = useRef<HTMLElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const aboutButton = useRef<HTMLButtonElement>(null);
+  useGlassLighting(shell);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !topbar.current?.contains(event.target)) setMenuOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMenuOpen(false);
+      menuButton.current?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [menuOpen]);
 
   // 首屏空闲后预热核心学习页分块（仅工作台一个分块，代价可控）：
   // 之后即使网络短暂不可用，进入工作台仍可命中已加载模块。
@@ -124,29 +165,29 @@ export function App() {
   }, []);
 
   return (
-    <div className="app-shell" data-page={location.pathname}>
+    <div ref={shell} className="app-shell" data-page={location.pathname}>
       <a className="skip-link" href="#main">跳到主要内容</a>
-      <header className="topbar">
+      <header ref={topbar} className="topbar glass-surface glass-dock" data-glass-light>
         <div className="brand">
           <NavLink to="/" className="brand-link" aria-label="返回首页">
-            <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-              <rect width="32" height="32" rx="7" className="mark-bg" />
-              <path d="M16 5 26 10.5v11L16 27 6 21.5v-11Z" fill="none" className="mark-cube" strokeWidth={2} />
-              <path d="M6 10.5 16 16l10-5.5M16 16v11" fill="none" className="mark-pen" strokeWidth={2} />
-            </svg>
+            <img className="brand-mark" src={`${import.meta.env.BASE_URL}favicon.png`} alt="" width={28} height={28} />
             <span className="brand-text">
               <h1>GraphMind AI</h1>
               <span>智绘 · 智能工程图学教学平台</span>
             </span>
           </NavLink>
         </div>
-        <nav className="main-nav" aria-label="页面导航">
+        <button ref={menuButton} className="icon-btn mobile-menu" type="button" aria-label={menuOpen ? '收起导航' : '展开导航'} aria-expanded={menuOpen} aria-controls="site-nav" onClick={() => setMenuOpen(!menuOpen)}>
+          <svg viewBox="0 0 24 24" className="icon" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d={menuOpen ? 'm6 6 12 12M18 6 6 18' : 'M4 8h16M4 16h16'} strokeLinecap="round" /></svg>
+        </button>
+        <nav id="site-nav" className={`main-nav${menuOpen ? ' menu-open' : ''}`} aria-label="页面导航">
           {NAV.map((n) => (
             <NavLink
               key={n.to}
               to={n.to}
               end={n.end}
               className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+              onClick={() => setMenuOpen(false)}
               onPointerDown={() => PREFETCH[n.to]?.()}
             >
               {n.label}
@@ -154,7 +195,9 @@ export function App() {
           ))}
         </nav>
         <div className="top-actions">
-          <span className="badge" title="中国国家标准第一角投影画法">第一角投影 · GB</span>
+          <NavLink className="icon-btn records-link" to="/records" title="学习记录" aria-label="学习记录">
+            <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" aria-hidden="true"><circle cx="12" cy="8" r="3.5" /><path d="M5 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2" strokeLinecap="round" /></svg>
+          </NavLink>
           <button
             className="icon-btn"
             type="button"
@@ -170,11 +213,12 @@ export function App() {
               )}
             </svg>
           </button>
-          <button className="ghost-btn" type="button" onClick={() => setAboutOpen(true)}>关于</button>
+          <button ref={aboutButton} className="ghost-btn" type="button" onClick={() => { setMenuOpen(false); setAboutOpen(true); }}>关于</button>
+          <NavLink className="primary-btn nav-start glass-surface glass-action glass-accent" data-glass-light to="/workbench">开始使用</NavLink>
         </div>
       </header>
 
-      <main id="main" className="page-container">
+      <main key={location.pathname} id="main" className="page-container page-enter">
         <ErrorBoundary label="路由页面">
           <Suspense fallback={<div className="page"><div className="empty-state"><div className="spinner" aria-hidden="true" />正在加载页面…</div></div>}>
       <Routes>
@@ -184,6 +228,7 @@ export function App() {
             <Route path="/solver" element={<SolverPage />} />
             <Route path="/recognize" element={<RecognizePage />} />
             <Route path="/practice" element={<PracticePage />} />
+            <Route path="/ai-settings" element={<AiSettingsPage />} />
             <Route path="/records" element={<RecordsPage />} />
             <Route path="/help" element={<HelpPage />} />
             <Route path="*" element={<NotFoundPage />} />
@@ -197,7 +242,7 @@ export function App() {
         <span className="footer-note">图线遵循 GB/T 17450 线型约定 · 第一角投影</span>
       </footer>
 
-      {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
+      {aboutOpen && <AboutDialog onDismiss={() => { setAboutOpen(false); aboutButton.current?.focus(); }} />}
     </div>
   );
 }

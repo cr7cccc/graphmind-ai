@@ -106,22 +106,6 @@ export class DrawingView {
     svg.style.touchAction = 'none';
     svg.style.cursor = 'grab';
 
-    svg.appendChild(el('rect', { x: this.full.x, y: this.full.y, width: this.full.w, height: this.full.h, fill: '#ffffff' }));
-    // 统一工程网格：10mm 细网 + 50mm 粗网，覆盖整张图纸（含标题/尺寸/辅助线区域）
-    const gridMinor = 10, gridMajor = 50;
-    const mkPattern = (id: string, size: number, w: number, color: string) => {
-      const pat = el('pattern', { id, width: size, height: size, patternUnits: 'userSpaceOnUse' });
-      pat.appendChild(el('path', { d: `M ${size} 0 L 0 0 0 ${size}`, fill: 'none', stroke: color, 'stroke-width': w }));
-      return pat;
-    };
-    const gridDefs = el('defs');
-    gridDefs.appendChild(mkPattern(`${this.clipId}-minor`, gridMinor, 0.25, 'rgba(31,111,235,0.10)'));
-    gridDefs.appendChild(mkPattern(`${this.clipId}-major`, gridMajor, 0.45, 'rgba(31,111,235,0.16)'));
-    svg.appendChild(gridDefs);
-    svg.appendChild(el('rect', { x: this.full.x, y: this.full.y, width: this.full.w, height: this.full.h, fill: `url(#${this.clipId}-minor)` }));
-    svg.appendChild(el('rect', { x: this.full.x, y: this.full.y, width: this.full.w, height: this.full.h, fill: `url(#${this.clipId}-major)` }));
-    svg.appendChild(el('rect', { x: this.full.x + 0.5, y: this.full.y + 0.5, width: this.full.w - 1, height: this.full.h - 1, fill: 'none', stroke: 'rgba(11,31,58,0.10)', 'stroke-width': 1, class: 'sheet-border' }));
-
     if (opts.showGuides) {
       const g = el('g', { class: 'guides' });
       for (const gl of drawing.guides) {
@@ -536,11 +520,24 @@ export class DrawingView {
       const cls = t.getAttribute('class') ?? '';
       t.setAttribute('font-family', 'sans-serif');
       // 保留文字层级：视图标题 > 尺寸数字 > 说明文字
-      const size = cls.includes('view-label') ? 15 : cls.includes('dim-text') ? 12 : 11;
+      const size = cls.includes('view-label') ? 6.5 : cls.includes('dim-text') ? 4.8 : 4;
       t.setAttribute('font-size', String(size));
       t.setAttribute('font-weight', cls.includes('view-label') ? '700' : '600');
       t.setAttribute('fill', cls.includes('view-label') ? '#16233a' : '#3c4a60');
     });
+    const defs = el('defs');
+    const grid = el('g', { 'aria-hidden': 'true' });
+    for (const { size, shade, weight } of [
+      { size: 10, shade: '#dfe1e5', weight: 0.2 },
+      { size: 50, shade: '#cbd0d7', weight: 0.35 }
+    ]) {
+      const id = `paper-grid-${size}`;
+      const pattern = el('pattern', { id, width: size, height: size, patternUnits: 'userSpaceOnUse' });
+      pattern.appendChild(el('path', { d: `M${size} 0H0V${size}`, fill: 'none', stroke: shade, 'stroke-width': weight }));
+      defs.appendChild(pattern);
+      grid.appendChild(el('rect', { x: this.full.x, y: this.full.y, width: this.full.w, height: this.full.h, fill: `url(#${id})` }));
+    }
+    clone.prepend(defs, grid);
     return new XMLSerializer().serializeToString(clone);
   }
 

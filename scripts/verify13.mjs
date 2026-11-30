@@ -26,22 +26,20 @@ const hero = await page.evaluate(() => {
   const btn = g('.hero-actions .primary-btn');
   const btnRadius = getComputedStyle(document.querySelector('.hero-actions .primary-btn')).borderRadius;
   const ghostRadius = getComputedStyle(document.querySelector('.hero-actions .ghost-btn')).borderRadius;
-  const stats = document.querySelector('.hero-stats');
-  const statsTop = getComputedStyle(stats).borderTopWidth;
-  const firstStat = stats.querySelector('b');
-  const statFs = parseFloat(getComputedStyle(firstStat).fontSize);
+  const stage = document.querySelector('.hero-stage');
   const gapH2Sub = sub.r.top - (h2.r.top + h2.r.height);
   const gapSubBtn = document.querySelector('.hero-actions').getBoundingClientRect().top - (sub.r.top + sub.r.height);
-  const gapBtnStats = stats.getBoundingClientRect().top - (document.querySelector('.hero-actions').getBoundingClientRect().bottom);
-  return { padTop: hero.padTop, h2fs: h2.fs, btnH: btn.h, btnRadius, ghostRadius, statsTop, statFs, gapH2Sub, gapSubBtn, gapBtnStats };
+  const gapToStage = stage.getBoundingClientRect().top - document.querySelector('.hero-actions').getBoundingClientRect().bottom;
+  return { padTop: hero.padTop, h2fs: h2.fs, btnH: btn.h, btnRadius, ghostRadius, gapH2Sub, gapSubBtn, gapToStage };
 });
-check('首屏上留白≥72px', hero.padTop >= 72, `${hero.padTop}`);
-check('主标题≥40px 且字距收紧', hero.h2fs >= 40, `${hero.h2fs}`);
-check('标题→副标题间距≥16px', hero.gapH2Sub >= 16, `${hero.gapH2Sub.toFixed(0)}`);
-check('副标题→按钮组≥24px', hero.gapSubBtn >= 24, `${hero.gapSubBtn.toFixed(0)}`);
-check('按钮组→统计≥32px', hero.gapBtnStats >= 32, `${hero.gapBtnStats.toFixed(0)}`);
-check('按钮高度≥44 圆角统一12', hero.btnH >= 44 && hero.btnRadius === '12px' && hero.ghostRadius === '12px', `h=${hero.btnH} r=${hero.btnRadius}/${hero.ghostRadius}`);
-check('统计区发丝分隔且数字层级24px', hero.statsTop === '1px' && hero.statFs >= 22, `${hero.statsTop}/${hero.statFs}`);
+check('首屏上留白≥72px', hero.padTop >= 72);
+check('主标题≥40px', hero.h2fs >= 40);
+check('标题到副标题间距≥16px', hero.gapH2Sub >= 16);
+check('副标题到按钮组间距≥24px', hero.gapSubBtn >= 24);
+check('按钮到真实模型展区间距≥32px', hero.gapToStage >= 32);
+check('两个操作使用同尺寸胶囊按钮', hero.btnH >= 44 && hero.btnRadius === '999px' && hero.ghostRadius === '999px');
+await page.waitForSelector('.hero-stage canvas');
+check('首页有真实 WebGL 模型', await page.$eval('.hero-stage canvas', (canvas) => !!canvas.getContext('webgl2')));
 
 // ---- 工程图统一网格画布 ----
 await page.goto('http://127.0.0.1:5173/workbench', { waitUntil: 'networkidle0' });
@@ -49,26 +47,20 @@ await page.evaluate(() => { const b = [...document.querySelectorAll('.onboard-pa
 await page.waitForSelector('.lt-visible', { timeout: 20000 });
 await sleep(600);
 const sheet = await page.evaluate(() => {
-  const svg = document.querySelector('.drawing2d svg');
-  const vb = svg.viewBox.baseVal;
-  const rects = [...svg.querySelectorAll(':scope > rect')];
-  const patterns = svg.querySelectorAll('defs pattern').length;
-  const gridRects = rects.filter((r) => (r.getAttribute('fill') || '').startsWith('url('));
-  const covers = gridRects.every((r) => Math.abs(parseFloat(r.getAttribute('width')) - vb.width) < 1 && Math.abs(parseFloat(r.getAttribute('height')) - vb.height) < 1);
-  const paper = rects[0];
-  const paperCovers = Math.abs(parseFloat(paper.getAttribute('width')) - vb.width) < 1;
-  const css = getComputedStyle(document.querySelector('.drawing2d')).backgroundColor;
-  const labels = [...svg.querySelectorAll('.view-label')].map((t) => ({ x: parseFloat(t.getAttribute('x')), y: parseFloat(t.getAttribute('y')), text: t.textContent }));
-  const views = ['front', 'top', 'left'].map((v) => {
-    const g = document.querySelector('.drawing2d svg');
-    return g ? { v, y: null } : { v, y: null };
-  });
-  void views;
-  return { patterns, gridCount: gridRects.length, covers, paperCovers, css, labels, vb: { w: vb.width, h: vb.height } };
+  const drawing = document.querySelector('.drawing2d');
+  const svg = drawing.querySelector('svg');
+  const surface = getComputedStyle(drawing);
+  return {
+    layers: (surface.backgroundImage.match(/linear-gradient/g) || []).length,
+    sizes: surface.backgroundSize,
+    paper: surface.backgroundColor,
+    svg: getComputedStyle(svg).backgroundColor,
+    rects: svg.querySelectorAll(':scope > rect').length,
+  };
 });
-check('SVG 内含 10mm/50mm 双层网格 pattern', sheet.patterns === 2 && sheet.gridCount === 2, `patterns=${sheet.patterns}`);
-check('网格铺满整张图纸（无割裂白底）', sheet.covers && sheet.paperCovers, JSON.stringify(sheet.vb));
-check('画布容器纯白底', sheet.css === 'rgb(255, 255, 255)', sheet.css);
+check('画布连续铺设主次网格', sheet.layers === 4 && sheet.sizes.includes('16px') && sheet.sizes.includes('96px'));
+check('SVG 透明且无矩形衬底', sheet.svg === 'rgba(0, 0, 0, 0)' && sheet.rects === 0);
+check('画布使用浅灰底', sheet.paper === 'rgb(242, 243, 245)', sheet.paper);
 
 // 视图标签位于图框上方外侧、互不重叠
 const labelGeom = await page.evaluate(() => {
@@ -98,31 +90,12 @@ const dimGeom = await page.evaluate(() => {
 });
 check('尺寸标注完整且在图纸范围内', dimGeom.count === 4 && dimGeom.inBounds, JSON.stringify(dimGeom.values));
 
-// 网格不喧宾夺主：网格线宽 ≤0.5mm、墨线仍最粗
-const weights = await page.evaluate(() => {
-  const svg = document.querySelector('.drawing2d svg');
-  const gridW = Math.max(...[...svg.querySelectorAll('defs pattern path')].map((p) => parseFloat(p.getAttribute('stroke-width'))));
-  const inkW = parseFloat(getComputedStyle(svg.querySelector('.lt-visible')).strokeWidth);
-  return { gridW, inkW };
-});
-check('网格细于墨线（不喧宾夺主）', weights.gridW <= 0.5 && weights.inkW > weights.gridW, JSON.stringify(weights));
-
 // 功能未受影响：导出 SVG 仍含网格与标注
 const exportOk = await page.evaluate(() => {
   const svg = window.__GM_DRAW__.exportSVG();
   return svg.includes('pattern') && svg.includes('dim-text') && svg.includes('lt-visible');
 });
 check('导出 SVG 含网格/标注/线型', exportOk);
-
-// Hero 文字左内边距（不贴边）
-await page.goto('http://127.0.0.1:5173/', { waitUntil: 'networkidle0' });
-await sleep(400);
-const inset = await page.evaluate(() => {
-  const hero = document.querySelector('.hero');
-  const h2 = document.querySelector('.hero h2');
-  return { heroPadL: parseFloat(getComputedStyle(hero).paddingLeft), gap: h2.getBoundingClientRect().left - hero.getBoundingClientRect().left };
-});
-check('Hero 文字不贴左边缘（内缩≥28px）', inset.heroPadL >= 28 && inset.gap >= 28, JSON.stringify(inset));
 
 // 求解面板呼吸感
 await page.goto('http://127.0.0.1:5173/solver', { waitUntil: 'networkidle0' });

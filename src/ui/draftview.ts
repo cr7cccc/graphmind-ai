@@ -80,22 +80,6 @@ export class DraftView {
     svg.style.width = '100%';
     svg.style.height = '100%';
     svg.style.display = 'block';
-    svg.appendChild(el('rect', { x: x0 - pad, y: y0 - pad, width: x1 - x0 + pad * 2, height: y1 - y0 + pad * 2, fill: '#ffffff' }));
-    const gid = `gm-draft-grid-${Math.random().toString(36).slice(2, 7)}`;
-    const defs = el('defs');
-    const mkPat = (id: string, size: number, w: number, color: string) => {
-      const pat = el('pattern', { id, width: size, height: size, patternUnits: 'userSpaceOnUse' });
-      pat.appendChild(el('path', { d: `M ${size} 0 L 0 0 0 ${size}`, fill: 'none', stroke: color, 'stroke-width': w }));
-      return pat;
-    };
-    defs.appendChild(mkPat(`${gid}-minor`, 10, 0.25, 'rgba(31,111,235,0.10)'));
-    defs.appendChild(mkPat(`${gid}-major`, 50, 0.45, 'rgba(31,111,235,0.16)'));
-    svg.appendChild(defs);
-    const gw = x1 - x0 + pad * 2;
-    const gh = y1 - y0 + pad * 2;
-    svg.appendChild(el('rect', { x: x0 - pad, y: y0 - pad, width: gw, height: gh, fill: `url(#${gid}-minor)` }));
-    svg.appendChild(el('rect', { x: x0 - pad, y: y0 - pad, width: gw, height: gh, fill: `url(#${gid}-major)` }));
-
     this.guideLayer = el('g', { class: 'draft-guides' });
     this.strokeLayer = el('g', { class: 'draft-strokes' });
     svg.appendChild(this.guideLayer);

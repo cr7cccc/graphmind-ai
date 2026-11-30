@@ -6,9 +6,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import '../styles.css';
+import '../visual.css';
+import '../liquid-glass.css';
 import { App } from './App';
 import { geometryCacheStats, clearGeometryCache } from '../engines/GeometryEngine';
 import { StoreProvider, ToastProvider } from './store';
+import { AiProvider } from './ai';
 
 const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error('缺少 #root 挂载点');
@@ -18,7 +21,7 @@ createRoot(rootEl).render(
     <BrowserRouter>
       <ToastProvider>
         <StoreProvider>
-          <App />
+          <AiProvider><App /></AiProvider>
         </StoreProvider>
       </ToastProvider>
     </BrowserRouter>

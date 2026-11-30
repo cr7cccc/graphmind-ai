@@ -7,3 +7,10 @@ dist/
 
 vite-dev.log
 vite-preview.log
+.release-work/
+releases/
+*.exe
+.env
+.env.*
+!.env.example
+ai-provider.json

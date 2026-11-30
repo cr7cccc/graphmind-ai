@@ -1153,10 +1153,13 @@ button { font-family: inherit; }
 
 /* 阶段09：识别校正 */
 .rec-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0; }
+.rec-upload:focus-visible { outline: 2px solid var(--site-accent); outline-offset: 3px; }
+.rec-status:empty { margin: 0; }
+.rec-canvas[aria-disabled="true"] { pointer-events: none; }
 .rec-body { display: grid; grid-template-columns: 1fr 360px; gap: 14px; align-items: start; }
 .rec-canvas-wrap { overflow: auto; border: 1px solid var(--site-border); border-radius: 10px; background: #fff; max-height: 70vh; }
 .rec-canvas { display: block; width: 100%; touch-action: none; cursor: crosshair; }
-.rec-side { display: flex; flex-direction: column; gap: 8px; }
+.rec-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; border: 0; }
 .rec-seglist { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; }
 .rec-seg { border: 1px solid var(--site-border); border-radius: 8px; padding: 6px 8px; }
 .rec-seg.active { border-color: var(--site-accent); }
@@ -1406,7 +1409,6 @@ body[data-gm-fullscreen="1"] .topbar, body[data-gm-fullscreen="1"] .footer { dis
 /* ============================================================
    阶段13：跨设备适配（移动端面板切换 / 安全区域 / 触控）
    ============================================================ */
-.wb-panes { display: none; }
 
 @supports (padding: max(0px)) {
   .topbar { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); padding-top: env(safe-area-inset-top); }
@@ -1416,8 +1418,6 @@ body[data-gm-fullscreen="1"] .topbar, body[data-gm-fullscreen="1"] .footer { dis
 }
 
 @media (max-width: 860px) {
-  .wb-panes { display: inline-flex; gap: 2px; padding: 2px; background: color-mix(in srgb, var(--site-fg) 6%, transparent); border-radius: 9px; margin-bottom: 10px; }
-  .wb-panes .seg-btn { padding: 8px 14px; min-height: 40px; }
   .wb-layout { display: block; }
   .wb-left, .viewer-card, .drawing-card, .wb-bottom, .draft-card, .tutor-panel { margin-bottom: 12px; }
   .workbench-page[data-pane="3d"] :is(.drawing-card, .wb-bottom, .draft-card, .tutor-panel),
