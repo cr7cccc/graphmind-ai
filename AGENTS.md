@@ -1,7 +1,7 @@
 # AGENTS.md — GraphMind AI 智绘（工程图学教学平台）
 
 任何 AI 编码助手（Qoder / Claude Code / Codex / Cursor / Copilot 等）在本仓库继续开发前，**必须先读完本文件**。
-本文件是项目的最高约束，与 `README.md`、`PROJECT_STATE.md`、`REVIEW-15.md`、`RELEASE.md` 配套使用。
+本文件是项目的最高约束，与 `README.md`、`docs/archive/PROJECT_STATE.md`、`docs/archive/REVIEW-15.md`、`docs/archive/RELEASE.md` 配套使用。
 
 ---
 
@@ -28,7 +28,7 @@
 8. 网站必须支持 Windows、macOS 及 iPhone 主流浏览器。
 9. 禁止在前端暴露 API 密钥或用户敏感信息。
 10. 每个阶段完成后实际运行能够执行的测试，记录修改内容、测试结果、未解决问题及下一阶段建议。
-11. 在平台能力允许时维护 `README.md`、`PROJECT_STATE.md`、`CHANGELOG.md`、`TEST_REPORT.md`。
+11. 在平台能力允许时维护 `README.md`、`docs/archive/PROJECT_STATE.md`、`CHANGELOG.md`、`docs/quality/TEST_REPORT.md`。
 12. 每个阶段建立可恢复的版本检查点（git 提交 + 标签），保留真实开发证据。
 13. 当前阶段未通过验收时优先修复，不得擅自进入后续阶段。
 14. 遇到平台能力限制时，采用**真实可运行的降级方案**，不得假装已经实现。
@@ -39,12 +39,12 @@
   写死数字的地方必须有测试断言保护（见 `tests/phase15.test.ts`、`tests/phase16.test.ts`）。
 - **未验证就写"未验证"**：真机 iPhone/macOS Safari、Lighthouse、慢网节流等无法在本环境执行的验证，
   必须在文档中明确标注"未测"，不得用模拟结果冒充真机结论。
-- **失败尝试也要记录**：改了但导致回归的方案要回退，并在 `CHANGELOG.md` / `REVIEW-15.md` 写明现象与原因
+- **失败尝试也要记录**：改了但导致回归的方案要回退，并在 `CHANGELOG.md` / `docs/archive/REVIEW-15.md` 写明现象与原因
   （先例：可见性采样步长自适应破坏曲面容差带不变量 → 回退）。
 - **诚实标注未启用能力**：云端大模型讲解、视觉识别后端、跨设备同步等未获授权/未实现的能力，
   界面必须显示"未启用/未支持"，且不得发起注定失败的请求（`CLOUD_TUTOR_ENABLED = false`）。
 - **自我结论也要复核**：评审代理或自己临时脚本给出的结论，必须用源码或独立工具复算后才能写进文档
-  （先例：两次错误归因被源码复算推翻，已在 `REVIEW-15.md` §9 撤回更正）。
+  （先例：两次错误归因被源码复算推翻，已在 `docs/archive/REVIEW-15.md` §9 撤回更正）。
 
 ---
 
@@ -156,8 +156,8 @@ python scripts/make-icons.py        # 从品牌主图导出 PNG 和 Windows ICO�
 7. 离线教学助手的只读约束（不得修改坐标/尺寸/答案，回答必须引用真实几何量）。
 8. 发布元数据与图标资源、`APP_VERSION` 一致性断言。
 
-要动上面任何一项：先加/改测试断言 → 实现 → 全量回归（§3）→ 在 `CHANGELOG.md`、`TEST_REPORT.md`、
-`PROJECT_STATE.md` 记录，并建立 git 标签。
+要动上面任何一项：先加/改测试断言 → 实现 → 全量回归（§3）→ 在 `CHANGELOG.md`、`docs/quality/TEST_REPORT.md`、
+`docs/archive/PROJECT_STATE.md` 记录，并建立 git 标签。
 
 ---
 
@@ -181,15 +181,15 @@ python scripts/make-icons.py        # 从品牌主图导出 PNG 和 Windows ICO�
 | 文件 | 内容 |
 | --- | --- |
 | `README.md` | 产品与功能总览、快速开始、跨设备验收状态 |
-| `PROJECT_STATE.md` | 阶段状态、已完成、已验证、限制、下一步 |
-| `REVIEW-15.md` | 三轮严格复审：缺陷-证据-严重度-价值-成本-风险表 + 未修清单 + 自我更正 |
-| `RELEASE.md` | V1.0.0 发布标识、验收清单、冻结范围、回滚方式 |
-| `TEST_REPORT.md` | 各阶段测试与浏览器验证明细 |
-| `PERFORMANCE.md` | 分块/传输/缓存/Worker/视口矩阵实测与未测边界 |
-| `ARCHITECTURE.md` / `CELL_ENGINE.md` / `PROJECTION.md` / `SOLVER.md` / `DRAFTING.md` / `PROBLEMS.md` / `RECOGNITION.md` / `TUTOR.md` / `PRACTICE.md` / `DESIGN.md` | 各算法与设计子系统原理、适用范围、复杂度、局限 |
+| `docs/archive/PROJECT_STATE.md` | 阶段状态、已完成、已验证、限制、下一步 |
+| `docs/archive/REVIEW-15.md` | 三轮严格复审：缺陷-证据-严重度-价值-成本-风险表 + 未修清单 + 自我更正 |
+| `docs/archive/RELEASE.md` | V1.0.0 发布标识、验收清单、冻结范围、回滚方式 |
+| `docs/quality/TEST_REPORT.md` | 各阶段测试与浏览器验证明细 |
+| `docs/quality/PERFORMANCE.md` | 分块/传输/缓存/Worker/视口矩阵实测与未测边界 |
+| `docs/guide/ARCHITECTURE.md` / `docs/guide/CELL_ENGINE.md` / `docs/guide/PROJECTION.md` / `docs/guide/SOLVER.md` / `docs/guide/DRAFTING.md` / `docs/guide/PROBLEMS.md` / `docs/guide/RECOGNITION.md` / `docs/guide/TUTOR.md` / `docs/guide/PRACTICE.md` / `docs/guide/DESIGN.md` | 各算法与设计子系统原理、适用范围、复杂度、局限 |
 | `CHANGELOG.md` | 版本变更（0.1→1.0.0） |
 | `ARTIFACTS_*.txt` | 原始实测输出留档（audit15 / recall / perf14 / verify14） |
-| `HANDOFF.md` | 交接说明（如何恢复上下文、迁移注意事项、开场提示词） |
+| `docs/archive/HANDOFF.md` | 交接说明（如何恢复上下文、迁移注意事项、开场提示词） |
 
 ---
 
@@ -198,7 +198,7 @@ python scripts/make-icons.py        # 从品牌主图导出 PNG 和 Windows ICO�
 - 提交信息用中文说明"做了什么 + 为什么 + 如何验证"；每个阶段结束打 git 标签（沿用 `phase-XX` / `review-15x` / `vX.Y.Z` 命名）。
 - 不新增无关功能来提高"表面完成度"；不做夸大宣传或过度包装。
 - 需要作者决策的事项（改变发布范围、开通外部服务、删除已验收功能、重建项目）**必须先问**，不得自行执行。
-- 平台专属能力（Qoder Sites 发布、Knowledge、Canvas 等）在非 Qoder 环境不可用，见 `HANDOFF.md` §4。
+- 平台专属能力（Qoder Sites 发布、Knowledge、Canvas 等）在非 Qoder 环境不可用，见 `docs/archive/HANDOFF.md` §4。
 
 ## Windows 版本交付
 
@@ -206,4 +206,4 @@ python scripts/make-icons.py        # 从品牌主图导出 PNG 和 Windows ICO�
 
 后续每次交付默认按补丁号顺序递增（1.0.1、1.0.2、1.0.3……）。仅在用户明确指定时调整主版本号或次版本号。
 
-完成正式版本交付时，同步至私有仓库 `cr7cccc/graphmind-ai`。提交源码、版本号和 CHANGELOG，再用 `scripts/publish-windows.ps1` 推送 `main`、创建版本标签并上传同版本 Windows x64 EXE。核对远端提交、标签与 Release 附件后再报告交付完成。
+完成正式版本交付时，同步至公开仓库 `cr7cccc/graphmind-ai`。提交源码、版本号和 CHANGELOG，再用 `scripts/publish-windows.ps1` 推送 `main`、创建版本标签并上传同版本 Windows x64 EXE。核对远端提交、标签与 Release 附件后再报告交付完成。

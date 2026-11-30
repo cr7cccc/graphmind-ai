@@ -516,9 +516,9 @@ function main() {
   for (const r of s2.rows) out(r);
   out(`  小计：通过独立复核 ${s2.sound} / 未通过 ${s2.unsound}；含真解 ${s2.recall}/6`);
 
-  writeFileSync('ARTIFACTS_audit15.txt', lines.join('\n') + '\n');
+  writeFileSync('docs/quality/results/ARTIFACTS_audit15.txt', lines.join('\n') + '\n');
   out('');
-  out('原始输出：ARTIFACTS_audit15.txt');
+  out('原始输出：docs/quality/results/ARTIFACTS_audit15.txt');
 }
 
 main();

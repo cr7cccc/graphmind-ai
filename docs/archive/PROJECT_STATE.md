@@ -2,8 +2,8 @@
 
 ## 当前状态：V1.0.0 正式发布完成（阶段15）— 公网匿名全流程验收通过
 
-正式发布记录与验收清单：[RELEASE.md](./RELEASE.md)
-跨工具交接：[AGENTS.md](./AGENTS.md)（AI 助手必读规则）· [HANDOFF.md](./HANDOFF.md)（迁移与恢复步骤）
+正式发布记录与验收清单：[RELEASE.md](RELEASE.md)
+跨工具交接：[AGENTS.md](../../AGENTS.md)（AI 助手必读规则）· [HANDOFF.md](HANDOFF.md)（迁移与恢复步骤）
 - 版本：**V1.0.0**；地址：https://graphmind-ai-tfl35528vdc.qoder.zone（`access_mode=public`，`published:true`）
 - 发布时间 2026-11-26T10:39:15Z；releaseId `01a21770-2672-7694-95ac-8b5679ae0847`；
   publishOperation `01a21770-2672-76d5-b8df-1d15ff8392f6`（succeeded / committed:true）
@@ -24,7 +24,7 @@
 线上地址：`https://graphmind-ai-tfl35528vdc.qoder.zone`（public，可直接访问；注意 curl 需带 `Accept: text/html` 才能命中 SPA 回退，浏览器天然满足）。
 版本：0.17.0
 检查点：git 提交 `phase-13` → `review-15` → `review-15b` → `review-15c`
-复审报告：[REVIEW-15.md](./REVIEW-15.md) · 性能：[PERFORMANCE.md](./PERFORMANCE.md) · 设计：[DESIGN.md](./DESIGN.md) · 练习：[PRACTICE.md](./PRACTICE.md) · 求解：[SOLVER.md](./SOLVER.md)
+复审报告：[REVIEW-15.md](REVIEW-15.md) · 性能：[PERFORMANCE.md](../quality/PERFORMANCE.md) · 设计：[DESIGN.md](../guide/DESIGN.md) · 练习：[PRACTICE.md](../guide/PRACTICE.md) · 求解：[SOLVER.md](../guide/SOLVER.md)
 实测脚本：verify04..verify15、verify-live（公网）、perf14（性能）、audit15（独立复核）、audit15-recall（求解召回）
 
 ## 已完成（复审 0.17.0 增量 · 第三轮）
@@ -133,7 +133,7 @@
 站点：`GraphMind AI 智绘`（Qoder Sites；0.12.0 已发布，0.13.0 待本阶段发布）
 版本：0.13.3
 检查点：git 提交 `phase-12`
-设计文档：[DESIGN.md](./DESIGN.md) · 练习：[PRACTICE.md](./PRACTICE.md) · 助手：[TUTOR.md](./TUTOR.md)
+设计文档：[DESIGN.md](../guide/DESIGN.md) · 练习：[PRACTICE.md](../guide/PRACTICE.md) · 助手：[TUTOR.md](../guide/TUTOR.md)
 实测脚本：verify04..verify13
 
 ## 已完成（阶段12 增量）

@@ -129,5 +129,5 @@ for (const cfg of COMBOS) {
   out('');
 }
 
-writeFileSync('ARTIFACTS_recall.txt', lines.join('\n') + '\n');
-out('原始输出：ARTIFACTS_recall.txt');
+writeFileSync('docs/quality/results/ARTIFACTS_recall.txt', lines.join('\n') + '\n');
+out('原始输出：docs/quality/results/ARTIFACTS_recall.txt');
