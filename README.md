@@ -21,9 +21,9 @@ pwsh -File scripts/build-windows.ps1 -ElectronRuntime 'C:\path\to\electron'
 pwsh -File scripts/publish-windows.ps1 -Executable 'releases/GraphMind-AI-v1.0.5-win-x64.exe' -Latest
 ```
 
-发布脚本从 `package.json` 读取版本，以 Git 标签归档源码，并把 EXE 附在同名 GitHub Release。授权通过 Git Credential Manager 或当前进程的 `GH_TOKEN` 读取。
+发布脚本从 `package.json` 读取版本，以 Git 标签归档源码，并把 EXE 附在同名 GitHub Release。Git 推送使用本机配置的凭据。Release 上传可使用 Git Credential Manager 或当前进程的 `GH_TOKEN`。
 
-v1.0.0 保留原始源码历史。v1.0.1 至 v1.0.4 留存了 Windows EXE，对应标签指向归档说明。v1.0.5 是本仓库首个完整的新桌面源码快照。早期标记为 v1.1.0 的 EXE 单独保存为历史预览。
+v1.0.0 保留原始源码历史，v1.0.5 保留完整的桌面源码快照。v1.0.1 至 v1.0.4 的标签指向归档说明，对应 Release 附原版 EXE。[历史桌面运行代码](archive/windows-shell/README.md)收录了从原程序包提取的 Electron 文件。早期标记为 v1.1.0 的 EXE 单独保存为历史预览。
 
 面向工程图学（画法几何）课程的交互式学习工作台，参加 **2026 Qoder 高校创造力大赛 · StudyHack 学习科研赛道**。
 
