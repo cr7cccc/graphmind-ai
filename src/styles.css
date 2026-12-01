@@ -1160,6 +1160,14 @@ button { font-family: inherit; }
 .rec-canvas-wrap { overflow: auto; border: 1px solid var(--site-border); border-radius: 10px; background: #fff; max-height: 70vh; }
 .rec-canvas { display: block; width: 100%; touch-action: none; cursor: crosshair; }
 .rec-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; border: 0; }
+.rec-canvas-wrap { min-width: 0; }
+.rec-calibration { display: grid; gap: 9px; min-width: 0; }
+.rec-calibration .setting-row input { width: 9em; max-width: 48%; min-width: 0; }
+.rec-calibration .chip-btn { justify-self: start; }
+.rec-calibration .panel-hint { margin: 0; }
+.rec-point-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rec-point-fields label { display: grid; gap: 4px; font-size: 13px; }
+.rec-point-fields input { width: 100%; min-width: 0; }
 .rec-seglist { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; }
 .rec-seg { border: 1px solid var(--site-border); border-radius: 8px; padding: 6px 8px; }
 .rec-seg.active { border-color: var(--site-accent); }

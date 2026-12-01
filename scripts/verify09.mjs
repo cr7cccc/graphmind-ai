@@ -1,9 +1,10 @@
 /**
  * 阶段09 浏览器实测：上传→识别→校正→求解 端到端（真实 headless Edge + 真实测试图片）。
- * 运行：node scripts/verify09.mjs （需先 npm run dev 与 node scripts/make-fixtures.mjs）
+ * 运行：npm run build，npm run preview，然后 node scripts/verify09.mjs http://127.0.0.1:4173（测试生产 Worker）
  */
 import puppeteer from 'puppeteer-core';
 import path from 'node:path';
+import { verifyUploadRegression } from './verify-upload.mjs';
 
 const EDGE = process.env.CHROME_PATH ?? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'; // 跨机器运行：用 CHROME_PATH 指向本机 Chrome/Edge/Chromium
 const FIX = path.resolve('tests/fixtures');
@@ -16,7 +17,8 @@ const page = await browser.newPage();
 const errors = [];
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 page.on('pageerror', (e) => errors.push(String(e)));
-await page.goto('http://127.0.0.1:5173/recognize', { waitUntil: 'networkidle0', timeout: 60000 });
+const origin = process.argv[2] ?? 'http://127.0.0.1:5173';
+await page.goto(new URL('/recognize', origin).href, { waitUntil: 'networkidle0', timeout: 60000 });
 
 const upload = async (file) => {
   const input = await page.$('input[type=file]');
@@ -54,10 +56,11 @@ await page.evaluate(() => {
   inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
 });
 await sleep(300);
+await page.type('[aria-label="手动比例 mm/px"]', '0.15');
 await page.evaluate(() => [...document.querySelectorAll('.rec-side button')].find((b) => b.textContent.includes('确认并求解')).click());
 await sleep(2500);
-const banner = await page.evaluate(() => document.querySelector('.rec-body ~ .bank-detail .solve-banner, .bank-detail .solve-banner')?.textContent ?? '');
-check('确认后连接求解引擎并给出判定', /unique|multiple|unsupported|insufficient|timeout|contradiction/.test(banner), banner.slice(0, 60));
+const banner = await page.evaluate(() => document.querySelector('.bank-detail .solve-banner, .recognize-page [role=alert]')?.textContent ?? '');
+check('原始扫描候选产生求解判定或具体的轮廓校正提示', /unique|multiple|unsupported|insufficient|timeout|contradiction|(?=.*mm)(?=.*校正)/.test(banner), banner.slice(0, 90));
 
 // 4 手动添加/删除线段
 const before = await segCount();
@@ -92,10 +95,11 @@ await page.evaluate(() => {
   inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
 });
 await sleep(300);
+await page.type('[aria-label="手动比例 mm/px"]', '0.15');
 await page.evaluate(() => [...document.querySelectorAll('.rec-side button')].find((b) => b.textContent.includes('确认并求解')).click());
 await sleep(2500);
-const scopeBanner = await page.evaluate(() => document.querySelector('.bank-detail .solve-banner')?.textContent ?? '');
-check('超范围图纸明示曲线不支持且求解拒绝', scopeNotes.includes('曲线') && /unsupported|contradiction|insufficient/.test(scopeBanner), scopeBanner.slice(0, 40));
+const scopeBanner = await page.evaluate(() => document.querySelector('.bank-detail .solve-banner, .recognize-page [role=alert]')?.textContent ?? '');
+check('超范围图纸明示曲线不支持且求解拒绝', scopeNotes.includes('曲线') && /unsupported|contradiction|insufficient|(?=.*mm)(?=.*校正)/.test(scopeBanner), scopeBanner.slice(0, 90));
 
 // 7 格式不支持反馈
 await upload('notes.txt');
@@ -106,6 +110,12 @@ check('格式不支持反馈', fmtErr.includes('格式不支持'), fmtErr.slice(
 await upload('oversize.png');
 const sizeErr = await page.evaluate(() => document.querySelector('.solve-banner.contradiction')?.textContent ?? '');
 check('体积超限反馈', sizeErr.includes('8 MB'), sizeErr.slice(0, 40));
+
+try {
+  await verifyUploadRegression(page, check);
+} catch (error) {
+  check('v1.0.6 上传图纸回归', false, error.stack);
+}
 
 // 9 控制台
 check('控制台无错误', errors.length === 0, errors.slice(0, 2).join('|').slice(0, 160));

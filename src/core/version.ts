@@ -4,6 +4,6 @@
  * - APP_VERSION 由 tests/phase15.test.ts 断言与 CHANGELOG 顶部版本一致。
  * - CLOUD_TUTOR_ENABLED 记录原托管 Cloud Agents 仍处于关闭状态。桌面版的用户自定义 API 独立配置。
  */
-export const APP_VERSION = '1.0.5';
+export const APP_VERSION = '1.0.6';
 export const SELFTEST_ITEM_COUNT = 7;
 export const CLOUD_TUTOR_ENABLED = false;

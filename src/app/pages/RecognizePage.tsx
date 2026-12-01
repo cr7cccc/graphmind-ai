@@ -10,13 +10,15 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { binarize, otsu, recognize, type BinaryImage, type DetectedSegment } from '../../core/imagecv';
-import { type SolverOutcome, type ViewCombo } from '../../engines/ThirdViewSolver';
+import { COMBO_META, type SolverOutcome, type SolverConstraints, type ViewCombo } from '../../engines/ThirdViewSolver';
+import { assembleUploadContours } from '../../engines/UploadContours';
 import { runSolver, SOLVER_CANCELLED, type SolverHandle } from '../solverRunner';
 import type { ViewId } from '../../core/types';
 import type { ViewGraphic } from '../../core/exercise';
 import { MiniView } from '../components/MiniView';
 import { AiAnalysis } from '../components/AiAnalysis';
-import { explainSolver } from '../aiGeometry';
+import { explainSolver, type SolverContext } from '../aiGeometry';
+import { calibrationNames, emptyCalibration, readPoint, readScale, UploadCalibrationPanel, type UploadCalibration } from '../components/UploadCalibration';
 import { useAi } from '../ai';
 
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -43,7 +45,7 @@ interface DrawingWork {
   canvas: HTMLCanvasElement;
 }
 
-type Mode = 'inspect' | 'add' | 'move' | 'region';
+type Mode = 'inspect' | 'add' | 'move' | 'region' | 'calibrate';
 type UploadPhase = 'empty' | 'loading' | 'ready' | 'failed';
 
 const VIEW_LABEL: Record<ViewId, string> = { front: '主视图', top: '俯视图', left: '左视图' };
@@ -62,8 +64,13 @@ export function RecognizePage() {
   const [mode, setMode] = useState<Mode>('inspect');
   const [selected, setSelected] = useState<number | null>(null);
   const [dims, setDims] = useState({ L: '', W: '', H: '' });
-  const [scaleManual, setScaleManual] = useState('');
-  const [outcome, setOutcome] = useState<SolverOutcome | null>(null);
+  const [calibration, setCalibration] = useState(emptyCalibration);
+  const nextCalibrationPoint = useRef<'a' | 'b'>('a');
+  const [result, setResult] = useState<{
+    input: SolverContext & { calibration: { method: string; mmPerPixel: number } };
+    outcome: SolverOutcome;
+  } | null>(null);
+  const outcome = result?.outcome;
   const solveRef = useRef<SolverHandle | null>(null);
   const readRef = useRef<AbortController | null>(null);
   const recognizeTimer = useRef<number | null>(null);
@@ -77,12 +84,31 @@ export function RecognizePage() {
   }, []);
   const [notes, setNotes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const visionSubject = useMemo(() => ({ work, regions, dims, segs }), [work, regions, dims, segs]);
+  const visionSubject = useMemo(() => ({ work, regions, dims, segs, calibration }), [work, regions, dims, segs, calibration]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<{ kind: 'region' | 'move'; start: { x: number; y: number }; segId?: number; end?: 'a' | 'b' } | null>(null);
   const addPending = useRef<{ x: number; y: number } | null>(null);
   const nextId = useRef(1);
+
+  const invalidateInput = () => {
+    const handle = solveRef.current;
+    solveRef.current = null;
+    handle?.cancel();
+    if (recognizeTimer.current !== null) window.clearTimeout(recognizeTimer.current);
+    recognizeTimer.current = null;
+    if (handle || result) setStatus('输入已修改，请重新求解。');
+    else if (busy) setStatus('输入已修改，请重新识别。');
+    setBusy(false);
+    setError(null);
+    setResult(null);
+  };
+
+  const changeCalibration = (next: UploadCalibration) => {
+    invalidateInput();
+    setCalibration(next);
+    if (next.method !== 'points' && mode === 'calibrate') setMode('inspect');
+  };
 
   const stopDrawingTasks = () => {
     const handle = solveRef.current;
@@ -106,7 +132,9 @@ export function RecognizePage() {
     setSegs([]);
     setSelected(null);
     setNotes([]);
-    setOutcome(null);
+    setResult(null);
+    setCalibration(emptyCalibration);
+    nextCalibrationPoint.current = 'a';
     nextId.current = 1;
   };
 
@@ -115,6 +143,7 @@ export function RecognizePage() {
     const read = new AbortController();
     readRef.current = read;
     stopDrawingTasks();
+    setResult(null);
     setUploadPhase('loading');
     setError(null);
     setStatus('读取图片…');
@@ -126,7 +155,6 @@ export function RecognizePage() {
       const next = prepareDrawing(image, 0);
       replaceWork(next);
       setDims({ L: '', W: '', H: '' });
-      setScaleManual('');
       setZoom(1);
       setRegionEdit('front');
       setMode('inspect');
@@ -148,7 +176,7 @@ export function RecognizePage() {
       const next = prepareDrawing(work.image, (work.rotation + 90) % 360);
       stopDrawingTasks();
       replaceWork(next);
-      setStatus('');
+      setStatus('图纸已旋转，请重新标定并核对视图区。');
       setError(null);
     } catch (failure) {
       setError(`旋转失败：${failure instanceof Error ? failure.message : String(failure)}`);
@@ -180,7 +208,7 @@ export function RecognizePage() {
     });
     // 线段
     for (const s of segs) {
-      ctx.strokeStyle = s.uncertain && !s.confirmed ? '#d0453c' : s.kind === 'dashed' ? '#d9822b' : s.kind === 'center' ? '#7f9cc4' : '#2f9e63';
+      ctx.strokeStyle = !s.confirmed ? '#d0453c' : s.kind === 'dashed' ? '#d9822b' : s.kind === 'center' ? '#7f9cc4' : '#2f9e63';
       ctx.lineWidth = s.id === selected ? 3 : 2;
       ctx.setLineDash(s.kind === 'dashed' ? [6, 4] : s.kind === 'center' ? [14, 5, 3, 5] : []);
       ctx.beginPath();
@@ -195,7 +223,29 @@ export function RecognizePage() {
         ctx.fill();
       }
     }
-  }, [work, regions, segs, selected, regionEdit]);
+    if (calibration.method === 'points') {
+      const points = [calibration.a, calibration.b].map((fields) => readPoint(fields, cv.width, cv.height));
+      const [a, b] = points;
+      ctx.strokeStyle = '#0057a8';
+      ctx.fillStyle = '#0057a8';
+      ctx.lineWidth = 2;
+      if (a && b) {
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      points.forEach((p, i) => {
+        if (!p) return;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4, 0, 2 * Math.PI);
+        ctx.fill();
+        ctx.fillText(i === 0 ? 'A' : 'B', p.x + 5, p.y - 5);
+      });
+    }
+  }, [work, regions, segs, selected, regionEdit, calibration]);
 
   const toImage = (e: React.PointerEvent): { x: number; y: number } => {
     const cv = canvasRef.current!;
@@ -207,6 +257,15 @@ export function RecognizePage() {
     if (!canUseWork || readRef.current) return;
     const p = toImage(e);
     (e.target as Element).setPointerCapture(e.pointerId);
+    if (mode === 'calibrate') {
+      const key = nextCalibrationPoint.current;
+      const coordinates = { x: String(Number(p.x.toFixed(3))), y: String(Number(p.y.toFixed(3))) };
+      const next = key === 'a' ? { ...calibration, a: coordinates, b: { x: '', y: '' } } : { ...calibration, b: coordinates };
+      changeCalibration(next);
+      nextCalibrationPoint.current = key === 'a' ? 'b' : 'a';
+      if (key === 'b') setMode('inspect');
+      return;
+    }
     if (mode === 'region') {
       dragRef.current = { kind: 'region', start: p };
       return;
@@ -219,7 +278,9 @@ export function RecognizePage() {
         addPending.current = null;
         if (Math.hypot(p.x - a.x, p.y - a.y) >= 4) {
           const view = viewAt(p, regions) ?? regionEdit;
-          setSegs((list) => [...list, { id: nextId.current++, a, b: p, kind: 'solid', confidence: 1, uncertain: false, votes: 0, view, confirmed: true }]);
+          invalidateInput();
+          const id = nextId.current++;
+          setSegs((list) => [...list, { id, a, b: p, kind: 'solid', confidence: 1, uncertain: false, votes: 0, view, confirmed: true }]);
         }
       }
       return;
@@ -250,9 +311,11 @@ export function RecognizePage() {
     const d = dragRef.current;
     if (!d || !canUseWork || readRef.current) return;
     const p = toImage(e);
+    invalidateInput();
     if (d.kind === 'region') {
       const x = Math.min(d.start.x, p.x), y = Math.min(d.start.y, p.y);
       setRegions((r) => ({ ...r, [regionEdit]: { x, y, w: Math.abs(p.x - d.start.x), h: Math.abs(p.y - d.start.y) } }));
+      if (regionEdit === 'front' && calibration.estimateConfirmed) setCalibration({ ...calibration, estimateConfirmed: false });
     } else if (d.kind === 'move' && d.segId !== undefined && d.end) {
       setSegs((list) => list.map((s) => (s.id === d.segId ? { ...s, [d.end!]: p, confirmed: false } : s)));
     }
@@ -268,6 +331,7 @@ export function RecognizePage() {
   // 识别
   const runRecognize = () => {
     if (!canUseWork || readRef.current || busy) return;
+    invalidateInput();
     setBusy(true);
     setError(null);
     setStatus('识别中（Otsu + Hough）…');
@@ -307,24 +371,16 @@ export function RecognizePage() {
     }, 30);
   };
 
-  // 比例 mm/px
-  const scale = useMemo(() => {
-    const manual = Number(scaleManual);
-    if (manual > 0) return manual;
-    const L = Number(dims.L);
-    const r = regions.front;
-    if (L > 0 && r && r.w > 0) return L / r.w;
-    return 0;
-  }, [scaleManual, dims.L, regions.front]);
+  const { mmPerPixel: scale, error: scaleError } = readScale(calibration, work?.bin.w ?? 0, work?.bin.h ?? 0, regions.front?.w ?? 0, dims.L);
+  const unconfirmed = segs.filter((s) => !s.confirmed);
 
-  const unconfirmed = segs.filter((s) => s.uncertain && !s.confirmed);
-
-  const buildViews = (): Partial<Record<ViewId, { graphic: ViewGraphic; mm: boolean }>> => {
+  const buildViews = (known: ViewId[]): Partial<Record<ViewId, { graphic: ViewGraphic; mm: boolean }>> => {
     const views: Partial<Record<ViewId, { graphic: ViewGraphic; mm: boolean }>> = {};
-    (Object.keys(regions) as ViewId[]).forEach((v) => {
-      const r = regions[v];
+    const spans = { L: 0, W: 0, H: 0 };
+    const axes = { front: ['L', 'H'], top: ['L', 'W'], left: ['W', 'H'] } as const;
+    for (const v of known) {
+      const r = regions[v]!;
       const list = segs.filter((s) => s.view === v);
-      if (!r || list.length === 0 || scale <= 0) return;
       const strokes = list.map((s, i) => ({
         id: i,
         view: v,
@@ -336,34 +392,75 @@ export function RecognizePage() {
           { x: (s.b.x - r.x) * scale, y: (s.b.y - r.y) * scale },
         ],
       }));
-      views[v] = { graphic: { w: r.w * scale, h: r.h * scale, strokes }, mm: true };
-    });
+      const graphic = { w: r.w * scale, h: r.h * scale, strokes };
+      const unitError = '当前比例超出可处理范围，请核对毫米单位与标定端点。';
+      if (!Number.isFinite(graphic.w) || !Number.isFinite(graphic.h)) throw new Error(unitError);
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const stroke of strokes) {
+        for (const p of stroke.points) {
+          if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) throw new Error(unitError);
+          if (stroke.type === 'center') continue;
+          minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+          minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+        }
+      }
+      const [horizontal, vertical] = axes[v];
+      spans[horizontal] = Math.max(spans[horizontal], maxX - minX);
+      spans[vertical] = Math.max(spans[vertical], maxY - minY);
+      views[v] = { graphic, mm: true };
+    }
+    // The visual hull allocates its whole voxel grid before the candidate/time budget applies.
+    const cells = Object.values(spans).reduce((total, side) => total * Math.max(1, Math.ceil(side / 10)), 1);
+    if (!Number.isSafeInteger(cells) || cells > 250_000) {
+      throw new Error('按当前标定求解需要超过 25 万个 10 mm 网格单元，请核对尺寸单位与标定端点。');
+    }
+    for (const v of known) views[v]!.graphic = assembleUploadContours(views[v]!.graphic);
     return views;
   };
 
   const runSolve = () => {
     if (!canUseWork || readRef.current || busy) return;
     setError(null);
-    if (scale <= 0) {
-      setError('缺少比例：请录入总长 L（mm）或手动比例 mm/px。');
+    const constraints: SolverConstraints = { allowCurved: false };
+    for (const key of ['L', 'W', 'H'] as const) {
+      if (!dims[key].trim()) continue;
+      const value = Number(dims[key]);
+      if (!Number.isFinite(value) || value <= 0) {
+        setError(`${key} 必须是大于零的有限毫米数，未知时请留空。`);
+        return;
+      }
+      constraints[key] = value;
+    }
+    if (scaleError) {
+      setError(scaleError);
       return;
     }
     if (unconfirmed.length > 0) {
-      setError(`仍有 ${unconfirmed.length} 条不确定线段未确认：请在列表中勾选确认或删除后再求解。`);
+      setError(`仍有 ${unconfirmed.length} 条线段未确认，请在列表中确认或删除后再求解。`);
       return;
     }
-    const views = buildViews();
-    const present = (Object.keys(views) as ViewId[]).filter((v) => views[v]);
+    const present = (Object.keys(regions) as ViewId[]).filter((v) => regions[v] && segs.some((s) => s.view === v));
     if (present.length < 2) {
       setError('信息不足：至少需要两个视图区域含确认后的线段。');
       return;
     }
     const combo: ViewCombo = present.includes('front') && present.includes('top') ? 'front-top' : present.includes('front') && present.includes('left') ? 'front-left' : 'top-left';
-    setOutcome(null);
+    let views;
+    try {
+      views = buildViews(COMBO_META[combo].known);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : '请校正已知视图轮廓后重试。');
+      return;
+    }
+    const snapshot = {
+      sourceId: 'upload', combo, cellSize: 10, constraints, budget: { maxCandidates: 1500, maxMs: 6000 },
+      calibration: { method: calibrationNames[calibration.method], mmPerPixel: scale },
+    };
+    setResult(null);
     setBusy(true);
     setStatus('求解中（约束 + 视觉壳 + 重投影验证）…');
     const handle = runSolver(
-      { combo, views, constraints: { allowCurved: false }, budget: { maxCandidates: 1500, maxMs: 6000 } },
+      { combo, views, cellSize: snapshot.cellSize, constraints, budget: snapshot.budget },
       (n) => {
         if (solveRef.current === handle) setStatus(`求解中（约束 + 视觉壳 + 重投影验证）… 已评估 ${n} 个候选`);
       },
@@ -374,11 +471,10 @@ export function RecognizePage() {
       solveRef.current = null;
       setBusy(false);
       if (res === SOLVER_CANCELLED) {
-        setOutcome(null);
-        setStatus('求解已取消（结果未变）。');
+        setStatus('求解已取消。');
         return;
       }
-      setOutcome(res);
+      setResult({ input: snapshot, outcome: res });
       setStatus('');
     });
   };
@@ -388,7 +484,7 @@ export function RecognizePage() {
     if (!canUseWork || readRef.current) throw new Error('请先确认当前图纸。');
     return {
       feature: 'vision' as const,
-      text: JSON.stringify({ task: '辅助人工校正工程图', regions, dimensions: dims, localSegmentCount: segs.length }),
+      text: JSON.stringify({ task: '辅助人工校正工程图', regions, dimensions: dims, calibration: { method: calibrationNames[calibration.method], mmPerPixel: scaleError ? null : scale }, localSegmentCount: segs.length }),
       image: work.canvas.toDataURL('image/jpeg', 0.82),
     };
   };
@@ -423,8 +519,8 @@ export function RecognizePage() {
           <input type="range" min={0.4} max={2.5} step={0.1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} disabled={!canUseWork} />
         </label>
         <div className="seg-group" role="group" aria-label="编辑模式">
-          {(['inspect', 'add', 'move', 'region'] as Mode[]).map((m) => (
-            <button key={m} className={`seg-btn${mode === m ? ' on' : ''}`} type="button" disabled={!canUseWork} onClick={() => setMode(m)}>
+          {(['inspect', 'add', 'move', 'region'] as const).map((m) => (
+            <button key={m} className={`seg-btn${mode === m ? ' on' : ''}`} type="button" disabled={!canUseWork} onClick={() => { addPending.current = null; setMode(m); }}>
               {m === 'inspect' ? '检查' : m === 'add' ? '添加线' : m === 'move' ? '移动端点' : '划区域'}
             </button>
           ))}
@@ -449,13 +545,15 @@ export function RecognizePage() {
 
       {work && (
         <div className="rec-body">
-          <div className="rec-canvas-wrap" style={{ zoom }}>
+          <div className="rec-canvas-wrap">
             <canvas
               ref={canvasRef}
               className="rec-canvas"
+              style={{ width: `${zoom * 100}%`, maxWidth: 'none' }}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
+              onPointerCancel={() => { dragRef.current = null; }}
               aria-label={canUseWork ? '图纸与识别叠加' : '上一张图纸'}
               aria-disabled={!canUseWork}
             />
@@ -463,27 +561,41 @@ export function RecognizePage() {
           <fieldset className="rec-side" aria-label="图纸校正" disabled={!canUseWork}>
             <h3 className="panel-title">尺寸与比例</h3>
             <div className="solver-dims">
-              <label>L(mm)<input value={dims.L} onChange={(e) => setDims({ ...dims, L: e.target.value })} inputMode="decimal" /></label>
-              <label>W(mm)<input value={dims.W} onChange={(e) => setDims({ ...dims, W: e.target.value })} inputMode="decimal" /></label>
-              <label>H(mm)<input value={dims.H} onChange={(e) => setDims({ ...dims, H: e.target.value })} inputMode="decimal" /></label>
+              {(['L', 'W', 'H'] as const).map((key) => <label key={key}>{key}(mm)
+                <input value={dims[key]} onChange={(e) => {
+                  invalidateInput();
+                  setDims({ ...dims, [key]: e.target.value });
+                  if (key === 'L' && calibration.estimateConfirmed) setCalibration({ ...calibration, estimateConfirmed: false });
+                }} inputMode="decimal" />
+              </label>)}
             </div>
-            <label className="setting-row"><span>手动比例 mm/px</span><input value={scaleManual} onChange={(e) => setScaleManual(e.target.value)} inputMode="decimal" placeholder="自动=L/主视图宽" /></label>
-            <p className="panel-hint">当前比例：{scale > 0 ? `${scale.toFixed(3)} mm/px` : '未确定'}</p>
+            <UploadCalibrationPanel calibration={calibration} width={work.bin.w} height={work.bin.h} scale={scale}
+              onChange={changeCalibration} onPick={() => {
+                addPending.current = null;
+                nextCalibrationPoint.current = 'a';
+                setMode('calibrate');
+                setStatus('请在图上点选已知长度的两个端点 A、B。');
+              }} />
 
             <h3 className="panel-title">线段（{segs.length}）</h3>
             <div className="rec-seglist">
               {segs.map((s) => (
-                <div key={s.id} className={`rec-seg${s.id === selected ? ' active' : ''}${s.uncertain && !s.confirmed ? ' uncertain' : ''}`}>
+                <div key={s.id} className={`rec-seg${s.id === selected ? ' active' : ''}${!s.confirmed ? ' uncertain' : ''}`}>
                   <button type="button" className="rec-seg-head" onClick={() => setSelected(s.id)}>
                     <b>#{s.id}</b> {VIEW_LABEL[s.view]} · {s.kind === 'dashed' ? '虚线' : s.kind === 'center' ? '点画线' : '实线'} · 置信 {(s.confidence * 100).toFixed(0)}%
-                    {s.uncertain && !s.confirmed && <span className="warn">待确认</span>}
+                    {!s.confirmed && <span className="warn">待确认</span>}
                   </button>
                   <div className="rec-seg-ops">
-                    <button type="button" className="chip-btn" onClick={() => setSegs((l) => l.map((x) => x.id === s.id ? { ...x, kind: x.kind === 'solid' ? 'dashed' : x.kind === 'dashed' ? 'center' : 'solid', confirmed: false } : x))}>切换线型</button>
-                    {s.uncertain && (
-                      <label className="check-row"><input type="checkbox" checked={s.confirmed} onChange={(e) => setSegs((l) => l.map((x) => x.id === s.id ? { ...x, confirmed: e.target.checked } : x))} />确认</label>
-                    )}
-                    <button type="button" className="chip-btn" onClick={() => { setSegs((l) => l.filter((x) => x.id !== s.id)); if (selected === s.id) setSelected(null); }}>删除</button>
+                    <button type="button" className="chip-btn" onClick={() => {
+                      invalidateInput();
+                      setSegs((l) => l.map((x) => x.id === s.id ? { ...x, kind: x.kind === 'solid' ? 'dashed' : x.kind === 'dashed' ? 'center' : 'solid', confirmed: false } : x));
+                    }}>切换线型</button>
+                    <label className="check-row"><input type="checkbox" checked={s.confirmed} onChange={(e) => {
+                      const confirmed = e.target.checked;
+                      invalidateInput();
+                      setSegs((l) => l.map((x) => x.id === s.id ? { ...x, confirmed } : x));
+                    }} />确认</label>
+                    <button type="button" className="chip-btn" onClick={() => { invalidateInput(); setSegs((l) => l.filter((x) => x.id !== s.id)); if (selected === s.id) setSelected(null); }}>删除</button>
                   </div>
                 </div>
               ))}
@@ -509,9 +621,15 @@ export function RecognizePage() {
           <AiAnalysis label="AI 分析当前图片" mode="vision" subject={visionSubject} build={buildVisionRequest} />
         </section>
       )}
-      {canUseWork && outcome && (
+      {canUseWork && result && outcome && (
         <section className="card bank-detail">
-          <AiAnalysis label="AI 解释求解结果" subject={outcome} build={() => explainSolver(outcome)} />
+          <p className="panel-hint rec-solve-input">本轮输入 · {COMBO_META[result.input.combo].label} · {result.input.calibration.method}
+            {' '}{Number(result.input.calibration.mmPerPixel.toPrecision(6))} mm/px · {(['L', 'W', 'H'] as const).map((key) => {
+              const value = result.input.constraints?.[key];
+              return `${key}=${value === undefined ? '未知' : `${value} mm`}`;
+            }).join('，')}
+          </p>
+          <AiAnalysis label="AI 解释求解结果" subject={result} build={() => explainSolver(outcome, result.input)} />
           <div className={`solve-banner ${outcome.status}`}>
             <b>求解判定：{outcome.status}</b>
             <p>{outcome.message}</p>

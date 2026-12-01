@@ -1,0 +1,49 @@
+v106-baseline-contours.log
+PASS native contours unique 1
+FAIL individual segments unsupported 0 expected a verified left view
+
+v106-browser-baseline.log
+Actual solve constraints {"allowCurved":false}
+FAIL expected a verified cuboid; actual result: 求解判定：unsupported在受支持范围（轴对齐整数网格 + 受限参数族）内无候选通过两视图重投影验证：可能信息不足、输入错误或超出支持范围。搜索空间（视觉壳 + 受支持规格形状参数格）已穷尽。已评估 15 候选 · 耗时 96 ms · 搜索已穷尽
+
+v106-acceptance.log
+PASS  扫描图上传并预览
+PASS  扫描图识别候选 >=6  n=36
+PASS  扫描图虚线被识别
+PASS  不确定项标记并可确认  unc=8
+PASS  原始扫描候选产生求解判定或具体的轮廓校正提示  反馈主视图 (12.28, 14.28) mm：同线型图线交叉，请确认交点并划分线段，请检查原图并校正。
+PASS  手动添加线段  36->37
+PASS  手动删除线段
+PASS  手机拍摄图识别 >=4  n=55
+PASS  超范围图纸明示曲线不支持且求解拒绝  反馈主视图 (7.64, 2.64) mm：同线型图线交叉，请确认交点并划分线段，请检查原图并校正。
+PASS  格式不支持反馈  反馈上传失败：格式不支持：text/plain。仅接受 JPG / PNG /
+PASS  体积超限反馈  反馈上传失败：图片体积 9.0 MB 超过 8 MB 限制，请压缩后重试。
+PASS  上传长方体经真实求解得到 30 × 20 mm 左视图
+PASS  真实 Worker 收到三项毫米尺寸
+PASS  逐项修改 L/W/H 后旧结果失效，矛盾尺寸在求解页报告
+PASS  空白尺寸推导，无效尺寸拦截
+PASS  求解中更改 W，真实 Worker 的迟到结果被丢弃
+PASS  移动端点使既有高置信线待确认并作废结果，可主动再确认
+PASS  80 图像像素标定为 40 mm，改变裁框留白与显示缩放后仍为 0.5 mm/px
+PASS  390px 窄屏可用键盘上传、录入两点标定和已知长度
+PASS  控制台无错误
+20/20 passed
+
+v106-desktop.log
+PASS previous release drawing record and API settings survive the upgrade
+PASS packaged offline upload → confirmed drawing → verified cuboid without AI traffic
+PASS edit cancels active AI, removes stale result and new explanation carries W=999
+PASS failed replacement sends nothing; explicit vision request sends the exact restored drawing
+
+v106-launch.log
+PASS first launch: GraphMind AI · 智绘 — 智能工程图学教学平台
+PASS cached relaunch and single window
+
+ℹ tests 154
+ℹ suites 0
+ℹ pass 154
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 93293.0294

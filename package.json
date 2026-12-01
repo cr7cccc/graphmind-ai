@@ -1,7 +1,7 @@
 {
   "name": "graphmind-ai",
   "private": true,
-  "version": "1.0.5",
+  "version": "1.0.6",
   "type": "module",
   "description": "GraphMind AI 智绘 · 智能工程图学教学平台 — 统一几何数据源驱动的 3D/三视图/逐笔动画教学工作台",
   "scripts": {
