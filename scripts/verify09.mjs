@@ -4,7 +4,7 @@
  */
 import puppeteer from 'puppeteer-core';
 import path from 'node:path';
-import { verifyUploadRegression } from './verify-upload.mjs';
+import { verifyUploadRegression, verifyUploadComparison } from './verify-upload.mjs';
 
 const EDGE = process.env.CHROME_PATH ?? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'; // 跨机器运行：用 CHROME_PATH 指向本机 Chrome/Edge/Chromium
 const FIX = path.resolve('tests/fixtures');
@@ -115,6 +115,15 @@ try {
   await verifyUploadRegression(page, check);
 } catch (error) {
   check('v1.0.6 上传图纸回归', false, error.stack);
+}
+
+try {
+  await page.setViewport({width: 1440, height: 900});
+  await page.reload();
+  await verifyUploadComparison(page);
+  check('上传主左视图，启用曲面后可对照方圆，修改约束作废', true);
+} catch (error) {
+  check('上传多解对照', false, error.stack);
 }
 
 // 9 控制台

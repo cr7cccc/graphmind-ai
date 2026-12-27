@@ -131,6 +131,52 @@ async function assertStale(page) {
   assert.equal(await page.$('.solver-cands .candidate-card'), null);
 }
 
+// Two square elevations. The top view is ambiguous only if the user permits curved solids.
+export async function verifyUploadComparison(page) {
+  await page.waitForSelector('input[type=file]');
+  await page.evaluate(async () => {
+    const surface = document.createElement('canvas');
+    surface.width = 400;
+    surface.height = 320;
+    const ctx = surface.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, 400, 320);
+    for (const x of [40, 240]) ctx.strokeRect(x, 40, 60, 60);
+    const png = await new Promise(resolve => surface.toBlob(resolve, 'image/png'));
+    const files = new DataTransfer();
+    files.items.add(new File([png], 'two-squares.png', { type: 'image/png' }));
+    const input = document.querySelector('input[type=file]');
+    input.files = files.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.waitForFunction(() => document.querySelector('.rec-status')?.textContent.includes('two-squares.png'));
+  await selectTool(page, '添加线');
+  for (const x of [40, 240]) {
+    const corners = [[x, 40], [x + 60, 40], [x + 60, 100], [x, 100]];
+    for (let i = 0; i < corners.length; i++) {
+      for (const point of [corners[i], corners[(i + 1) % corners.length]]) {
+        const screen = await imagePoint(page, ...point);
+        await page.mouse.click(screen.x, screen.y);
+      }
+    }
+  }
+  await fill(page, scaleInput, '0.5');
+  for (let i = 0; i < 3; i++) await setDimension(page, i, 30);
+  assert.match(await getOutcome(page), /unique/);
+  const curved = '.rec-side input[name=allowCurved]';
+  assert.equal(await page.$eval(curved, box => box.checked), false);
+  await page.focus(curved);
+  await page.keyboard.press('Space');
+  await assertStale(page);
+  assert.match(await getOutcome(page), /multiple/);
+  assert.match(await page.$eval('.compare-panel h4', el => el.textContent), /俯视图/);
+  assert.equal((await page.$$('.compare-plot line[data-kind=a]')).length, 4);
+  assert.ok((await page.$$('.compare-plot line[data-kind=b]')).length >= 30);
+  await page.locator(curved).click();
+  await assertStale(page);
+  assert.equal(await page.$('.compare-panel'), null);
+}
+
 export async function verifyUploadRegression(page, check) {
   await watchSolver(page);
   await solveUploadedFixture(page);

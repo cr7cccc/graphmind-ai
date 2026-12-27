@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
-import { solveUploadedFixture } from './verify-upload.mjs';
+import { solveUploadedFixture, verifyUploadComparison } from './verify-upload.mjs';
+import { verifyComparison } from './verify-compare.mjs';
 
 const [runtime, previousRuntime] = process.argv.slice(2);
 assert.ok(runtime, 'Usage: node scripts/verify-upload-desktop.mjs <electron.exe> [previous electron.exe]');
@@ -113,6 +114,11 @@ try {
       console.log('PASS previous release drawing record and API settings survive the upgrade');
     } else await configure(page);
 
+    await verifyComparison(page, 'graphmind://app/solver');
+    await page.goto('graphmind://app/recognize');
+    await verifyUploadComparison(page);
+    assert.equal(requests.length, 0);
+    console.log('PASS uploaded elevations compare without API traffic');
     await page.goto('graphmind://app/recognize');
     await page.waitForSelector('.rec-upload');
     assert.equal(await page.$('.candidate-card'), null);

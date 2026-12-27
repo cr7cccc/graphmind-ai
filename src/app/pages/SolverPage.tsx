@@ -14,6 +14,7 @@ import { COMBO_META, type SolverOutcome, type ViewCombo } from '../../engines/Th
 import { runSolver, SOLVER_CANCELLED, type SolverHandle } from '../solverRunner';
 import type { ViewId } from '../../core/types';
 import { MiniView } from '../components/MiniView';
+import { CandidateComparison } from '../components/CandidateComparison';
 import { AiAnalysis } from '../components/AiAnalysis';
 import { explainSolver, type SolverContext } from '../aiGeometry';
 import { useStore, useToast } from '../store';
@@ -218,11 +219,12 @@ export function SolverPage() {
               {outcome.status === 'multiple' && (
                 <p className="panel-hint">缩小范围：补充总体尺寸、勾选几何特征约束、或减小网格步长后重新求解；也可载入候选到工作台对照第三视图。</p>
               )}
+              <CandidateComparison candidates={outcome.candidates} />
               <div className="solver-cands">
-                {outcome.candidates.map((c) => (
+                {outcome.candidates.map((c, index) => (
                   <article className="candidate-card" key={c.id}>
                     <header>
-                      <b>{c.family}</b>
+                      <b>{outcome.candidates.length > 1 && `${index + 1}. `}{c.family}</b>
                       <span className={`score-badge ${c.kind}`}>{c.kind === 'hull' ? '视觉壳' : '参数族'}</span>
                     </header>
                     <div className="cand-missing">

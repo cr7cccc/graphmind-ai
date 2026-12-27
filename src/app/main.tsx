@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import '../styles.css';
 import '../visual.css';
+import './components/CandidateComparison.css';
 import '../liquid-glass.css';
 import { App } from './App';
 import { geometryCacheStats, clearGeometryCache } from '../engines/GeometryEngine';

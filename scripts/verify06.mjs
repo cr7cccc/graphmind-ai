@@ -22,7 +22,7 @@ const page = await browser.newPage();
 const errors = [];
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 page.on('pageerror', (e) => errors.push(String(e)));
-await page.goto('http://127.0.0.1:5173/solver', { waitUntil: 'networkidle0', timeout: 60000 });
+await page.goto(new URL('/solver', process.argv[2] ?? 'http://127.0.0.1:5173').href, { waitUntil: 'networkidle0', timeout: 60000 });
 await page.waitForSelector('.solver-controls', { timeout: 20000 });
 
 

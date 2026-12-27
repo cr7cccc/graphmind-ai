@@ -16,6 +16,7 @@ import { runSolver, SOLVER_CANCELLED, type SolverHandle } from '../solverRunner'
 import type { ViewId } from '../../core/types';
 import type { ViewGraphic } from '../../core/exercise';
 import { MiniView } from '../components/MiniView';
+import { CandidateComparison } from '../components/CandidateComparison';
 import { AiAnalysis } from '../components/AiAnalysis';
 import { explainSolver, type SolverContext } from '../aiGeometry';
 import { calibrationNames, emptyCalibration, readPoint, readScale, UploadCalibrationPanel, type UploadCalibration } from '../components/UploadCalibration';
@@ -64,6 +65,7 @@ export function RecognizePage() {
   const [mode, setMode] = useState<Mode>('inspect');
   const [selected, setSelected] = useState<number | null>(null);
   const [dims, setDims] = useState({ L: '', W: '', H: '' });
+  const [allowCurved, setAllowCurved] = useState(false);
   const [calibration, setCalibration] = useState(emptyCalibration);
   const nextCalibrationPoint = useRef<'a' | 'b'>('a');
   const [result, setResult] = useState<{
@@ -134,6 +136,7 @@ export function RecognizePage() {
     setNotes([]);
     setResult(null);
     setCalibration(emptyCalibration);
+    setAllowCurved(false);
     nextCalibrationPoint.current = 'a';
     nextId.current = 1;
   };
@@ -421,7 +424,7 @@ export function RecognizePage() {
   const runSolve = () => {
     if (!canUseWork || readRef.current || busy) return;
     setError(null);
-    const constraints: SolverConstraints = { allowCurved: false };
+    const constraints: SolverConstraints = { allowCurved };
     for (const key of ['L', 'W', 'H'] as const) {
       if (!dims[key].trim()) continue;
       const value = Number(dims[key]);
@@ -606,6 +609,13 @@ export function RecognizePage() {
               <p className="panel-hint">选中 #{selectedSeg.id}：({selectedSeg.a.x.toFixed(0)},{selectedSeg.a.y.toFixed(0)})→({selectedSeg.b.x.toFixed(0)},{selectedSeg.b.y.toFixed(0)}) px；切换“移动端点”拖拽修改。</p>
             )}
 
+            <label className="check-row">
+              <input type="checkbox" name="allowCurved" checked={allowCurved} onChange={e => {
+                invalidateInput();
+                setAllowCurved(e.target.checked);
+              }} />
+              允许曲面候选（如圆柱）
+            </label>
             <button className="primary-btn" type="button" disabled={busy || segs.length === 0} onClick={runSolve}>确认并求解第三视图</button>
             {busy && solveRef.current && <button className="chip-btn" type="button" onClick={() => solveRef.current?.cancel()}>取消求解</button>}
             {notes.length > 0 && (
@@ -627,7 +637,7 @@ export function RecognizePage() {
             {' '}{Number(result.input.calibration.mmPerPixel.toPrecision(6))} mm/px · {(['L', 'W', 'H'] as const).map((key) => {
               const value = result.input.constraints?.[key];
               return `${key}=${value === undefined ? '未知' : `${value} mm`}`;
-            }).join('，')}
+            }).join('，')} · {result.input.constraints?.allowCurved ? '允许曲面' : '不含曲面'}
           </p>
           <AiAnalysis label="AI 解释求解结果" subject={result} build={() => explainSolver(outcome, result.input)} />
           <div className={`solve-banner ${outcome.status}`}>
@@ -635,10 +645,11 @@ export function RecognizePage() {
             <p>{outcome.message}</p>
             <span className="solve-meta">已评估 {outcome.searched} 候选 · 耗时 {outcome.elapsedMs} ms · {outcome.exhausted ? '搜索已穷尽' : '结论限已搜索范围'}</span>
           </div>
+          <CandidateComparison candidates={outcome.candidates} />
           <div className="solver-cands">
-            {outcome.candidates.map((c) => (
+            {outcome.candidates.map((c, index) => (
               <article className="candidate-card" key={c.id}>
-                <header><b>{c.family}</b><span className="score-badge">{c.kind}</span></header>
+                <header><b>{outcome.candidates.length > 1 && `${index + 1}. `}{c.family}</b><span className="score-badge">{c.kind}</span></header>
                 <div className="cand-missing">
                   <MiniView graphic={c.missingView} title="缺失视图" />
                   <span>缺失视图：{VIEW_LABEL[c.missingViewId]}</span>
