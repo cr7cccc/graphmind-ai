@@ -1,0 +1,92 @@
+.practice-page :is(.practice-left, .practice-right, .practice-toolbar select, .practice-tools, .card) {
+  min-width: 0;
+  max-width: 100%;
+}
+.practice-page :is(button, summary, select, input, [role=button]) {
+  scroll-margin-top: 90px;
+}
+.practice-page :focus-visible {
+  outline: 3px solid var(--site-accent);
+  outline-offset: 2px;
+}
+.practice-reference .mini-view {
+  width: 100%;
+  height: 200px;
+  display: block;
+  margin-top: 10px;
+  color: #16233b;
+  border-radius: 10px;
+}
+.practice-page .practice-reference .mini-view, .practice-page .bank-known-views .mini-view { background: var(--draft-paper); }
+.practice-page .practice-canvas line[role=button] { cursor: pointer; }
+.practice-page .practice-canvas line[role=button]:focus-visible { stroke-width: 5; }
+.practice-page .practice-right { overflow-wrap: anywhere; }
+.practice-page .practice-errors, .practice-history .bank-errors { padding: 0; list-style: none; }
+.practice-errors li { margin: 12px 0; }
+.practice-errors button { max-width: 100%; white-space: normal; margin-bottom: 5px; }
+.practice-errors button[aria-pressed=true] { border-color: var(--site-accent); color: var(--site-accent); }
+.practice-entry { flex: 1 0 100%; min-width: 0; color: var(--site-muted); font-size: 13px; }
+.practice-entry summary { width: fit-content; cursor: pointer; padding: 5px 2px; color: var(--site-accent); }
+.practice-entry form { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; padding-bottom: 8px; }
+.practice-entry label { flex: 1 1 80px; min-width: 0; }
+.practice-entry input { display: block; width: 100%; margin-top: 4px; }
+.practice-entry :is(input,button) { min-height: 38px; }
+.practice-entry [role=status] { font-variant-numeric: tabular-nums; }
+.history-tools, .history-actions, .practice-history .bank-errors li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.history-tools { margin-bottom: 14px; }
+.history-tools [role=status] { font-size: 13px; color: var(--site-muted); margin-left: auto; }
+.practice-history .bank-errors li:last-child { padding-bottom: 0; }
+.practice-history .bank-errors li {
+  justify-content: space-between;
+  padding: 18px 0;
+  border-top: 1px solid var(--site-border);
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.practice-history strong { color: var(--site-fg); font-size: 15px; }
+.practice-history b { color: var(--site-fg); font-size: 14px; }
+@media (max-width: 640px) {
+  .practice-page select { min-height: 44px; }
+  .practice-page .practice-toolbar > select { width: 100%; }
+  .practice-page .practice-toolbar .seg-group { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .practice-page .practice-toolbar .seg-btn { min-width: 0; }
+  .practice-entry label { flex-basis: calc(50% - 6px); }
+  .practice-entry :is(input,button) { min-height: 44px; font-size: 16px; }
+  .practice-history .history-actions { flex: 1 0 100%; }
+  .practice-history .history-actions button { flex: 1; }
+}
+.practice-page .page-head { margin-bottom: 0; }
+.practice-page .page-sub { margin: 0; color: var(--site-muted); }
+.practice-page .practice-toolbar { margin: 2px 0; }
+.practice-page .practice-body { gap: 20px; }
+.practice-page .practice-right { gap: 14px; }
+.practice-page .practice-right .card,
+.practice-page .practice-history { padding: clamp(14px, 1.55vw, 22px); }
+.practice-page .practice-right .panel-title { margin: 0 0 9px; color: var(--site-fg); font-size: 16px; }
+.practice-page .panel-hint { font-size: 13px; line-height: 1.6; }
+.practice-page .practice-link .viewer3d { overflow: hidden; border-radius: 10px; margin-top: 12px; }
+.practice-page .practice-right .practice-evaluation summary { cursor: pointer; color: var(--site-accent); font-size: 13px; }
+.practice-page select, .practice-page .practice-entry input {
+  background: var(--site-surface);
+  color: var(--site-fg);
+  border: 1px solid var(--site-border);
+  border-radius: 9px;
+  padding: 7px 9px;
+  font: inherit;
+  font-size: 13px;
+  min-height: 36px;
+}
+.practice-page .practice-tools { gap: 8px 10px; }
+.practice-page .practice-tools .check-row { font-size: 13px; }
+.practice-page .practice-canvas :is(line, polyline, polygon) { vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.practice-page .practice-canvas line { stroke-linecap: round; }
+.practice-page .practice-toolbar select { text-overflow: ellipsis; }
+@media (max-width: 640px) {
+  .practice-page select, .practice-page .practice-entry input { min-height: 44px; font-size: 16px; }
+}

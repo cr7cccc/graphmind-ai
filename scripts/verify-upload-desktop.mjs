@@ -1,91 +1,14 @@
 // Pass the electron.exe extracted by the Windows release launcher, and optionally the previous release runtime.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
-import puppeteer from 'puppeteer-core';
+import { createDesktopTest, clickLabel, waitUntil } from './desktop-test.mjs';
 import { solveUploadedFixture, verifyUploadComparison } from './verify-upload.mjs';
 import { verifyComparison } from './verify-compare.mjs';
 
 const [runtime, previousRuntime] = process.argv.slice(2);
 assert.ok(runtime, 'Usage: node scripts/verify-upload-desktop.mjs <electron.exe> [previous electron.exe]');
-const local = await mkdtemp(path.join(tmpdir(), 'graphmind-upload-test-'));
-const profile = path.join(local, 'GraphMind AI', 'profile');
-const requests = [];
-let holdNext = false;
-const server = createServer(async (req, res) => {
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  const request = { path: req.url, body: JSON.parse(Buffer.concat(chunks)), closed: false };
-  requests.push(request);
-  if (holdNext) {
-    holdNext = false;
-    res.on('close', () => { request.closed = true; });
-    return;
-  }
-  res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ choices: [{ message: { content: '本机测试回执' } }] }));
-});
-server.listen(0, '127.0.0.1');
-await once(server, 'listening');
-const endpoint = 'http://127.0.0.1:' + server.address().port + '/v1';
-
-async function withDesktop(executable, test) {
-  const portFile = path.join(profile, 'DevToolsActivePort');
-  await rm(portFile, { force: true });
-  const child = spawn(path.resolve(executable), ['--remote-debugging-port=0', '--enable-unsafe-swiftshader'], {
-    env: { ...process.env, LOCALAPPDATA: local }, windowsHide: true, stdio: 'ignore',
-  });
-  const exited = once(child, 'exit');
-  let browser;
-  try {
-    let port;
-    for (let i = 0; i < 120 && !port && child.exitCode === null; i++) {
-      port = await readFile(portFile, 'utf8').then(text => text.split(/\r?\n/)[0]).catch(() => '');
-      if (!port) await delay(250);
-    }
-    assert.ok(port, 'Packaged desktop application did not open');
-    browser = await puppeteer.connect({ browserURL: 'http://127.0.0.1:' + port });
-    const target = await browser.waitForTarget(t => t.type() === 'page' && t.url().startsWith('graphmind://app/'));
-    const page = await target.page();
-    const errors = [];
-    page.on('pageerror', error => errors.push(error.message));
-    await page.setViewport({ width: 1440, height: 900 });
-    await test(page);
-    assert.deepEqual(errors, []);
-  } finally {
-    if (browser) await browser.close().catch(() => {});
-    if (child.exitCode === null && !browser) child.kill();
-    await exited;
-  }
-}
-
-async function clickLabel(page, label) {
-  const item = await page.waitForFunction(text => [...document.querySelectorAll('main button')]
-    .find(b => b.textContent.trim() === text && !b.disabled), {}, label);
-  await item.asElement().click();
-}
-
-async function configure(page) {
-  await page.goto('graphmind://app/ai-settings');
-  await page.waitForSelector('.ai-form button[type=submit]:not(:disabled)');
-  await page.click('.ai-form input[type=checkbox]');
-  await page.type('.ai-form input[placeholder="https://api.example.com/v1"]', endpoint);
-  const [text, vision] = await page.$$('.ai-form input[maxlength="240"]');
-  await text.type('local-text');
-  await vision.type('local-vision');
-  await clickLabel(page, '保存');
-  await page.waitForFunction(() => document.querySelector('.ai-form [role=status]')?.textContent.includes('已保存'));
-}
-
-async function waitUntil(check) {
-  for (let i = 0; i < 200 && !check(); i++) await delay(25);
-  assert.ok(check(), 'Expected loopback request or cancellation');
-}
+const { local, requests, endpoint, withDesktop, configure, holdNextRequest, close } = await createDesktopTest();
 
 try {
   let previousRecord;
@@ -127,7 +50,7 @@ try {
     assert.equal(requests.length, 0);
     console.log('PASS packaged offline upload → confirmed drawing → verified cuboid without AI traffic');
 
-    holdNext = true;
+    holdNextRequest();
     await clickLabel(page, 'AI 解释求解结果');
     await waitUntil(() => requests.length === 1);
     const snapshot = JSON.parse(requests[0].body.messages[1].content);
@@ -182,7 +105,5 @@ try {
     console.log('PASS failed replacement sends nothing; explicit vision request sends the exact restored drawing');
   });
 } finally {
-  server.closeAllConnections();
-  await new Promise(resolve => server.close(resolve));
-  await rm(local, { recursive: true, force: true, maxRetries: 4, retryDelay: 250 });
+  await close();
 }

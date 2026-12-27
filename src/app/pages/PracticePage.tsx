@@ -5,24 +5,27 @@
  * 反馈颜色/线型区分并与三维模型对应部位联动。四模式：自主练习/分步提示/答案对照/错题记录。
  * 进度与错题仅存本机 localStorage，不跨设备同步。
  */
-import {lazy, Suspense,  useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { BANK, loadProblem } from '../../engines/ProblemBank';
-import { judgePractice, type JudgeResult } from '../../engines/PracticeJudge';
+import type { JudgeItem } from '../../engines/PracticeJudge';
 import type { RawSeg } from '../../core/normalize2d';
-import type { Point2, Vec3, ViewId } from '../../core/types';
-import { storage } from '../../engines/StorageService';
+import type { Point2 } from '../../core/types';
+import { storage, type DrawAssistance, type DrawSave } from '../../engines/StorageService';
 import { MiniView } from '../components/MiniView';
 import { AiAnalysis } from '../components/AiAnalysis';
 import { extractView } from '../../core/exercise';
+import { linkedEdge, matchedReference, practiceAdvice, practiceReferences, referenceModel, submitPractice, type PracticeSubmission } from '../practiceFeedback';
+import { PracticeHistory } from '../components/PracticeHistory';
+import { CoordinateEntry } from '../components/CoordinateEntry';
+import './PracticePage.css';
 const ModelViewer = lazy(() => import('../components/ModelViewer'));
-import { buildBundle } from '../../engines/GeometryEngine';
-import { ALL_MODEL_LIBRARY } from '../../core/library';
 
-const SCALE = 6;
 const GRID = 5;
 type Mode = 'draw' | 'hint' | 'compare' | 'wrong';
 type Tool = 'line' | 'erase';
+type Round = { problemId: string; restored?: RawSeg[]; key: number };
+type StartRound = (problemId: string, restored?: RawSeg[]) => void;
 
 /* 画布恒白底（主题无关），故固定使用白底对比度 ≥3:1 的图形语义色，与 styles.css 令牌同名 */
 const KIND_COLOR: Record<string, string> = {
@@ -39,48 +42,87 @@ const KIND_LABEL: Record<string, string> = {
 
 export function PracticePage() {
   const [searchParams] = useSearchParams();
-  // 直达某题：/practice?problem=GM-07（首页案例卡、题库与学习记录均可跳转至此）
   const initial = searchParams.get('problem');
-  const [problemId, setProblemId] = useState(
-    initial && BANK.some((x) => x.id === initial) ? initial : 'GM-03',
-  );
+  return <PracticeRounds key={initial} initial={initial && BANK.some(x => x.id === initial) ? initial : 'GM-03'} />;
+}
+
+function PracticeRounds({ initial }: { initial: string }) {
+  const [round, setRound] = useState<Round>({ problemId: initial, key: 0 });
+  // New rounds also reset pointer capture, in-progress strokes, undo/redo, hints
+  // and the lifetime of the current AI request, even when reviewing the same problem.
+  const start: StartRound = (problemId, restored) => {
+    if (!BANK.some(p => p.id === problemId)) return;
+    setRound(previous => ({ problemId, restored, key: previous.key + 1 }));
+  };
+  return <PracticeRound key={round.key} round={round} start={start} />;
+}
+
+function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
+  const { problemId } = round;
   const [mode, setMode] = useState<Mode>('draw');
   const [tool, setTool] = useState<Tool>('line');
   const [lineType, setLineType] = useState<'visible' | 'hidden' | 'center'>('visible');
   const [gridSnap, setGridSnap] = useState(true);
   const [endSnap, setEndSnap] = useState(true);
   const [ortho, setOrtho] = useState(true);
-  const [segs, setSegs] = useState<RawSeg[]>([]);
+  const [segs, setSegs] = useState<RawSeg[]>(round.restored ?? []);
   const [undoStack, setUndoStack] = useState<RawSeg[][]>([]);
   const [redoStack, setRedoStack] = useState<RawSeg[][]>([]);
   const [draft, setDraft] = useState<{ a: Point2; b: Point2 } | null>(null);
-  const [result, setResult] = useState<JudgeResult | null>(null);
+  const [submission, setSubmission] = useState<PracticeSubmission | null>(null);
   const [hintIdx, setHintIdx] = useState(0);
   const [showAnswer, setShowAnswer] = useState(false);
-  const [highlight, setHighlight] = useState<Vec3[] | null>(null);
-  const [history, setHistory] = useState(() => storage.getDrawHistory());
+  const [marked, setMarked] = useState<JudgeItem | null>(null);
+  const [assistance, setAssistance] = useState<DrawAssistance>(round.restored ? 'review' : 'independent');
+  const [save, setSave] = useState<DrawSave | null>(null);
+  const writes = useRef(new WeakMap<RawSeg[], { id: string; assistance: DrawAssistance }>());
+  const [progress, setProgress] = useState(() => storage.getDrawProgress());
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragStart = useRef<Point2 | null>(null);
   const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const pinch = useRef<{ d: number; z: number } | null>(null);
   const pointers = useRef<Map<number, { x: number; y: number }>>(new Map());
   const draftRef = useRef<{ a: Point2; b: Point2 } | null>(null);
 
   const problem = BANK.find((p) => p.id === problemId)!;
   const loaded = useMemo(() => loadProblem(problem), [problem]);
-  const spec = ALL_MODEL_LIBRARY.find((s) => s.id === problem.specId)!;
-  const bundle = useMemo(() => buildBundle(spec, problem.params), [spec, problem]);
-  const answers = useMemo(() => {
-    const base = [loaded.answer];
-    if (loaded.solver && loaded.solver.candidates.length > 1) {
-      for (const c of loaded.solver.candidates) base.push(c.missingView);
-    }
-    return base;
-  }, [loaded]);
+  const references = useMemo(() => practiceReferences(loaded), [loaded]);
+  const reference = submission ? matchedReference(submission) : references[0] ?? null;
+  const result = reference ? submission?.result : null;
+  const bundle = useMemo(() => referenceModel(reference), [reference]);
+  const highlight = useMemo(() => marked && reference && bundle ? linkedEdge(reference.graphic, marked) : null,
+    [reference, bundle, marked]);
+  if (!references.length) {
+    return <div className="page practice-page">
+      <p className="tutor-err" role="alert">本题参考图不完整，请重新载入题目后重新提交判题。</p>
+      <button type="button" className="chip-btn" onClick={() => start(problemId)}>重新载入题目</button>
+    </div>;
+  }
+  // extractView already includes the center-line extensions in the local mm
+  // origin. Use a common paper extent and leave room for the outer stroke width.
+  const W = Math.max(...references.map(r => r.graphic.w));
+  const H = Math.max(...references.map(r => r.graphic.h));
+  const paperW = (W + 4) / zoom;
+  const paperH = (H + 4) / zoom;
 
-  const W = loaded.answer.w;
-  const H = loaded.answer.h;
+  const invalidate = () => {
+    setSubmission(null);
+    setSave(null);
+    setMarked(null);
+    setShowAnswer(false);
+    if (mode === 'compare') setMode('draw');
+  };
+
+  const changeMode = (next: Mode) => {
+    setMode(next);
+    setShowAnswer(next === 'compare' && !!reference);
+    if (next === 'compare' && reference) setAssistance('answer');
+    if (next === 'hint' && assistance === 'independent') setAssistance('hint');
+    if (next === 'wrong') {
+      clearDraft();
+      setMarked(null);
+    }
+  };
 
   const snap = (p: Point2, exclude?: Point2): Point2 => {
     let q = { ...p };
@@ -119,10 +161,18 @@ export function PracticePage() {
   };
 
   const pushSegs = (next: RawSeg[]) => {
+    invalidate();
     setUndoStack((u) => [...u, segs]);
     setRedoStack([]);
     setSegs(next);
-    setResult(null);
+  };
+
+  const clearDraft = () => {
+    dragStart.current = null;
+    draftRef.current = null;
+    pointers.current.clear();
+    pinch.current = null;
+    setDraft(null);
   };
 
   const onDown = (e: React.PointerEvent) => {
@@ -132,6 +182,7 @@ export function PracticePage() {
       pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y), z: zoom };
       dragStart.current = null;
       draftRef.current = null;
+      setDraft(null);
       return;
     }
     const p = toMM(e);
@@ -166,6 +217,7 @@ export function PracticePage() {
     if (pinch.current) return;
     if (!dragStart.current) return;
     const dr = { a: dragStart.current, b: snap(toMM(e), dragStart.current) };
+    if ((submission || showAnswer) && Math.hypot(dr.a.x - dr.b.x, dr.a.y - dr.b.y) > 1) invalidate();
     draftRef.current = dr;
     setDraft(dr);
   };
@@ -189,7 +241,7 @@ export function PracticePage() {
     setUndoStack((u) => u.slice(0, -1));
     setRedoStack((r) => [...r, segs]);
     setSegs(prev);
-    setResult(null);
+    invalidate();
   };
   const redo = () => {
     if (redoStack.length === 0) return;
@@ -197,56 +249,48 @@ export function PracticePage() {
     setRedoStack((r) => r.slice(0, -1));
     setUndoStack((u) => [...u, segs]);
     setSegs(next);
-    setResult(null);
+    invalidate();
   };
 
   const submit = () => {
-    const res = judgePractice(segs, answers, {
-      targetView: problem.targetView,
-      exhaustive: loaded.solver ? loaded.solver.exhausted : true,
-    });
-    setResult(res);
-    storage.addDrawRecord({
-      problemId: problem.id,
-      problemName: problem.name,
-      score: res.score,
-      counts: res.counts,
-      segments: segs.map((s) => ({ a: s.a, b: s.b, type: s.type })),
-    });
-    setHistory(storage.getDrawHistory());
-  };
-
-  const linkItem = (a: Point2, b: Point2) => {
-    for (const s of loaded.answer.strokes) {
-      const n = s.points.length;
-      const sc = s.closed ? n : n - 1;
-      for (let i = 0; i < sc; i++) {
-        const p = s.points[i], q = s.points[(i + 1) % n];
-        if ((Math.hypot(p.x - a.x, p.y - a.y) < 2 && Math.hypot(q.x - b.x, q.y - b.y) < 2) || (Math.hypot(p.x - b.x, p.y - b.y) < 2 && Math.hypot(q.x - a.x, q.y - a.y) < 2)) {
-          setHighlight(s.source3D && s.source3D.length > 1 ? s.source3D : null);
-          return;
-        }
-      }
+    if (segs.length === 0 || (result && save === 'saved')) return;
+    const snapshot = submission && result ? submission : submitPractice(loaded, segs);
+    setSubmission(snapshot);
+    setMarked(null);
+    setZoom(1);
+    if (!matchedReference(snapshot)) return;
+    let attempt = writes.current.get(segs);
+    if (!attempt) {
+      attempt = { id: `d${Date.now()}-${Math.random().toString(36).slice(2)}`, assistance };
+      writes.current.set(segs, attempt);
     }
-    setHighlight(null);
+    const status = storage.addDrawRecord({
+      ...attempt, problemId: snapshot.problem.id, problemName: snapshot.problem.name,
+      score: snapshot.result.score, counts: snapshot.result.counts, segments: snapshot.segments,
+    });
+    setSave(status);
+    setProgress(storage.getDrawProgress());
   };
 
-  const progress = storage.getDrawProgress();
+  const locate = (item: JudgeItem) => {
+    setMarked(item);
+    setZoom(1);
+  };
 
   return (
     <div className="page practice-page">
       <div className="page-head">
         <h2>绘图练习 · 智能纠错</h2>
-        <p className="page-sub">根据已知两视图自行绘制第三视图；提交后确定性几何判题（六类错误+公开评分依据），反馈与三维模型联动。进度与错题仅存本机，不跨设备同步。</p>
+        <p className="page-sub">根据已知视图补画缺失视图。提交后可查看评分依据，选择反馈线查看对应的三维棱边。练习记录仅保存在本机。</p>
       </div>
 
       <div className="practice-toolbar">
-        <select value={problemId} onChange={(e) => { setProblemId(e.target.value); setSegs([]); setUndoStack([]); setRedoStack([]); setResult(null); setHintIdx(0); }} aria-label="练习题">
+        <select autoFocus={round.key > 0} value={problemId} onChange={e => start(e.target.value)} aria-label="练习题">
           {BANK.map((p) => <option key={p.id} value={p.id}>{p.id} {p.name}（最佳 {progress[p.id] ?? 0} 分）</option>)}
         </select>
         <div className="seg-group" role="group" aria-label="模式">
           {(['draw', 'hint', 'compare', 'wrong'] as Mode[]).map((m) => (
-            <button key={m} className={`seg-btn${mode === m ? ' on' : ''}`} type="button" onClick={() => setMode(m)}>
+            <button key={m} className={`seg-btn${mode === m ? ' on' : ''}`} type="button" aria-pressed={mode === m} onClick={() => changeMode(m)}>
               {m === 'draw' ? '自主练习' : m === 'hint' ? '分步提示' : m === 'compare' ? '答案对照' : '错题记录'}
             </button>
           ))}
@@ -269,7 +313,7 @@ export function PracticePage() {
                 <button className={`seg-btn${tool === 'line' ? ' on' : ''}`} type="button" onClick={() => setTool('line')}>直线</button>
                 <button className={`seg-btn${tool === 'erase' ? ' on' : ''}`} type="button" onClick={() => setTool('erase')}>橡皮</button>
               </div>
-              <select value={lineType} onChange={(e) => setLineType(e.target.value as 'visible')} aria-label="线型">
+              <select value={lineType} onChange={(e) => setLineType(e.target.value as RawSeg['type'])} aria-label="线型">
                 <option value="visible">粗实线</option>
                 <option value="hidden">虚线</option>
                 <option value="center">辅助/点画线</option>
@@ -282,35 +326,55 @@ export function PracticePage() {
               <button className="chip-btn" type="button" onClick={() => pushSegs([])}>清空</button>
               <button className="chip-btn" type="button" aria-label="放大画布" onClick={() => setZoom((z) => Math.min(6, z * 1.25))}>＋</button>
               <button className="chip-btn" type="button" aria-label="缩小画布" onClick={() => setZoom((z) => Math.max(0.5, z / 1.25))}>−</button>
-              <button className="chip-btn" type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }}>复位视图</button>
-              <button className="primary-btn small" type="button" onClick={submit} disabled={segs.length === 0}>提交判题</button>
+              <button className="chip-btn" type="button" onClick={() => setZoom(1)}>复位视图</button>
+              <button className="primary-btn small" type="button" onClick={submit} disabled={segs.length === 0 || !!draft}>提交判题</button>
+              <CoordinateEntry type={lineType} width={W} height={H} add={seg => pushSegs([...segs, seg])} />
             </div>
+            {submission && !reference && <p role="alert" className="tutor-err">判分参考图不完整，请重新提交判题。</p>}
+            {save === 'history-failed' && <p role="alert" className="tutor-err">本次评分有效，但记录未能保存到本机。请检查存储空间或权限后再次提交。</p>}
+            {save === 'progress-failed' && <p role="alert" className="tutor-err">作答已保存，最高分未能保存。请检查本机存储后再次提交。</p>}
             <div className="practice-paper"><svg
               ref={svgRef}
               className="practice-canvas"
-              viewBox={`${-pan.x} ${-pan.y} ${W / zoom} ${H / zoom}`}
+              viewBox={`${(W - paperW) / 2} ${(H - paperH) / 2} ${paperW} ${paperH}`}
               onPointerDown={onDown}
               onPointerMove={onMove}
               onPointerUp={onUp}
-              onPointerCancel={onUp}
+              onPointerCancel={clearDraft}
               onPointerLeave={onUp}
               aria-label="第三视图绘图画布"
             >
-              {Array.from({ length: Math.floor(W / GRID) + 1 }, (_, i) => (
-                <line key={`v${i}`} x1={i * GRID} y1={0} x2={i * GRID} y2={H} stroke={i % 5 === 0 ? '#c8cbd1' : '#dedfe3'} strokeWidth={0.25} />
+              <defs>
+                {[GRID, GRID * 5].map(size => (
+                  <pattern key={size} id={`practice-grid-${size}`} patternUnits="userSpaceOnUse" width={size} height={size}>
+                    <path d={`M0 ${size}V0H${size}`} fill="none" stroke={size === GRID ? '#cbd1da' : '#9eacbd'}
+                      vectorEffect="non-scaling-stroke" strokeWidth={1.5} />
+                  </pattern>
+                ))}
+              </defs>
+              {[GRID, GRID * 5].map(size => (
+                <rect key={size} x={-W * 5} y={-H * 5} width={W * 11} height={H * 11} fill={`url(#practice-grid-${size})`} />
               ))}
-              {Array.from({ length: Math.floor(H / GRID) + 1 }, (_, i) => (
-                <line key={`h${i}`} x1={0} y1={i * GRID} x2={W} y2={i * GRID} stroke={i % 5 === 0 ? '#c8cbd1' : '#dedfe3'} strokeWidth={0.25} />
-              ))}
-              {(mode === 'compare' || showAnswer) && loaded.answer.strokes.filter((s) => s.type !== 'center').map((s, i) => (
-                <polyline key={`a${i}`} points={s.points.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#9db4d0" strokeWidth={0.5} strokeDasharray={s.type === 'hidden' ? '2 1.5' : undefined} />
-              ))}
+              {showAnswer && reference?.graphic.strokes.map((s, i) => {
+                const Outline = s.closed ? 'polygon' : 'polyline';
+                return <Outline key={`a${i}`} points={s.points.map(p => `${p.x},${p.y}`).join(' ')}
+                  fill="none" stroke="#517aaf" strokeWidth={2.5}
+                  strokeDasharray={s.type === 'hidden' ? '6 4' : s.type === 'center' ? '10 3 2 3' : undefined} />;
+              })}
               {segs.map((s, i) => (
-                <line key={i} x1={s.a.x} y1={s.a.y} x2={s.b.x} y2={s.b.y} stroke={s.type === 'hidden' ? '#d9822b' : s.type === 'center' ? '#7f9cc4' : '#101418'} strokeWidth={s.type === 'visible' ? 0.8 : 0.5} strokeDasharray={s.type === 'hidden' ? '3 2' : s.type === 'center' ? '6 2 1.5 2' : undefined} />
+                <line key={i} x1={s.a.x} y1={s.a.y} x2={s.b.x} y2={s.b.y} stroke={s.type === 'hidden' ? '#d9822b' : s.type === 'center' ? '#7f9cc4' : '#101418'} strokeWidth={s.type === 'visible' ? 2.5 : 1.8} strokeDasharray={s.type === 'hidden' ? '6 4' : s.type === 'center' ? '10 3 2 3' : undefined} />
               ))}
-              {draft && <line x1={draft.a.x} y1={draft.a.y} x2={draft.b.x} y2={draft.b.y} stroke="#3b6fd4" strokeWidth={0.6} strokeDasharray="2 1" />}
-              {result && result.items.map((it, i) => (
-                <line key={`f${i}`} x1={it.a.x} y1={it.a.y} x2={it.b.x} y2={it.b.y} stroke={KIND_COLOR[it.kind]} strokeWidth={1.1} strokeDasharray={it.kind === 'missing' ? '3 2' : undefined} opacity={0.85} onClick={() => linkItem(it.a, it.b)} style={{ cursor: 'pointer' }} />
+              {draft && <line x1={draft.a.x} y1={draft.a.y} x2={draft.b.x} y2={draft.b.y} stroke="#3b6fd4" strokeWidth={2} strokeDasharray="5 3" />}
+              {result?.items.map((it, i) => (
+                <line key={`f${i}`} x1={it.a.x} y1={it.a.y} x2={it.b.x} y2={it.b.y}
+                  role="button" tabIndex={0} aria-pressed={marked === it}
+                  aria-label={`${KIND_LABEL[it.kind]} · ${it.type === 'center' ? '中心线' : it.type === 'hidden' ? '虚线' : '实线'} ${coordinates(it)}`}
+                  stroke={KIND_COLOR[it.kind]} strokeWidth={marked === it ? 5 : 3}
+                  strokeDasharray={it.type === 'center' ? '10 3 2 3' : it.type === 'hidden' || it.kind === 'missing' ? '6 4' : undefined}
+                  opacity={marked && marked !== it ? 0.32 : 0.9}
+                  onClick={() => locate(it)} onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); locate(it); }
+                  }} />
               ))}
             </svg></div>
             <div className="practice-legend">
@@ -331,62 +395,56 @@ export function PracticePage() {
                 </div>
               </div>
             )}
-            {mode === 'compare' && (
-              <div className="card">
+            {mode === 'compare' && reference && (
+              <div className="card practice-reference">
                 <h3 className="panel-title">答案对照</h3>
-                <label className="check-row"><input type="checkbox" checked={showAnswer} onChange={(e) => setShowAnswer(e.target.checked)} />在画布叠加标准答案</label>
-                <MiniView graphic={loaded.answer} title="标准答案" />
+                <p className="panel-hint">{result ? '本次判分参考' : '题目参考'} · {reference.name}</p>
+                <label className="check-row"><input type="checkbox" checked={showAnswer} onChange={e => setShowAnswer(e.target.checked)} />在画布叠加参考图</label>
+                <MiniView graphic={reference.graphic} title="标准答案" />
               </div>
             )}
-            {result && (
-              <div className="card">
-                <h3 className="panel-title">评分 {result.score} / 100</h3>
-                <p className="bank-solution">{result.basis}</p>
+            {result && submission && (
+              <div className="card practice-evaluation">
+                <h3 className="panel-title" role="status">评分 {result.score} / 100</h3>
                 {result.boundaryNote && <p className="tutor-err">{result.boundaryNote}</p>}
-                <ul className="bank-errors">
+                <ul className="bank-errors practice-errors">
                   {result.items.filter((i) => i.kind !== 'correct').map((it, i) => (
-                    <li key={i}><b style={{ color: KIND_COLOR[it.kind] }}>{KIND_LABEL[it.kind]}</b>：{it.reason}（({it.a.x.toFixed(0)},{it.a.y.toFixed(0)})→({it.b.x.toFixed(0)},{it.b.y.toFixed(0)})）</li>
+                    <li key={i}>
+                      <button className="chip-btn" type="button" aria-pressed={marked === it} onClick={() => locate(it)}>
+                        定位{KIND_LABEL[it.kind]} · {coordinates(it)}
+                      </button>
+                      <div>{it.reason}</div>
+                    </li>
                   ))}
                 </ul>
-                <p className="panel-hint">点击画布上的反馈线可联动三维对应部位。</p>
-                <AiAnalysis label="AI 给出纠错建议" subject={result} build={() => ({
-                  feature: 'practice',
-                  text: JSON.stringify({
-                    problem: loaded.problem.name,
-                    target: loaded.problem.targetView,
-                    score: result.score,
-                    basis: result.basis,
-                    scope: result.boundaryNote,
-                    errors: result.items.filter((item) => item.kind !== 'correct').slice(0, 24).map(({ kind, reason, a, b }) => ({ kind, reason, a, b })),
-                  }),
-                })} />
+                <details>
+                  <summary>查看评分依据和容差</summary>
+                  <p className="bank-solution">{result.basis}</p>
+                </details>
+                <AiAnalysis label="AI 给出纠错建议" subject={submission} build={() => practiceAdvice(submission)} />
               </div>
             )}
-            <div className="card">
+            <div className="card practice-link">
               <h3 className="panel-title">三维联动</h3>
-              <Suspense fallback={<div className="viewer3d viewer-placeholder" role="status">正在加载三维引擎…</div>}><ModelViewer mesh={bundle.mesh} preserveView displayMode="solid" cameraMode="perspective" gridVisible={false} axesVisible={false} autorotate={false} highlightPoints={highlight} /></Suspense>
+              <p role="status" className="panel-hint">
+                {reference && (result ? reference.name : bundle?.specName)}
+                {!bundle ? ' 无法联动三维模型，请查看二维图线。' :
+                  marked && (highlight ? ` · 已定位 ${coordinates(marked)}` : ' · 本项没有可确认的对应边，无法联动。已保留二维定位。')}
+              </p>
+              {bundle && <Suspense fallback={<div className="viewer3d viewer-placeholder" role="status">正在加载三维引擎…</div>}><ModelViewer mesh={bundle.mesh} preserveView displayMode="solid" cameraMode="perspective" gridVisible={false} axesVisible={false} autorotate={false} highlightPoints={highlight} /></Suspense>}
             </div>
           </aside>
         </div>
       )}
 
-      {mode === 'wrong' && (
-        <div className="card">
-          <h3 className="panel-title">错题记录（本机，不跨设备同步）</h3>
-          {history.length === 0 && <p className="empty-state">暂无记录：提交一次练习后在此回顾。</p>}
-          <ul className="bank-errors">
-            {history.map((h) => (
-              <li key={h.id}>
-                <b>{h.problemId} {h.problemName}</b> · {h.score} 分 · {new Date(h.at).toLocaleString()} ·
-                缺{h.counts.missing ?? 0}/多{h.counts.extra ?? 0}/位{h.counts.position ?? 0}/线{h.counts.linetype ?? 0}/投{h.counts.projection ?? 0}
-                <button className="chip-btn" type="button" onClick={() => { setProblemId(h.problemId); setSegs(h.segments as RawSeg[]); setMode('draw'); setResult(null); }}>回顾重画</button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {mode === 'wrong' && <PracticeHistory start={start} />}
     </div>
   );
+}
+
+function coordinates({ a, b }: JudgeItem) {
+  const point = (p: Point2) => `(${+p.x.toFixed(2)}, ${+p.y.toFixed(2)})`;
+  return `${point(a)} → ${point(b)} mm`;
 }
 
 function distToSeg(p: Point2, a: Point2, b: Point2): number {

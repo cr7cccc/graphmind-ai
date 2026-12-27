@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom';
 import { storage, type AnswerRecord } from '../../engines/StorageService';
 import { ALL_MODEL_LIBRARY } from '../../core/library';
 import { BANK } from '../../engines/ProblemBank';
+import { completionLabels, recordAvailability } from '../practiceRecords';
 import { useStore, useToast } from '../store';
 
 function fmtTime(at: number): string {
@@ -23,12 +24,13 @@ export function RecordsPage() {
   // 重新挂载时读取（答题发生在题库页，返回本页时刷新）
   const data = useMemo(() => {
     void refresh;
+    const drawHistory = storage.getDrawHistory();
     return {
       score: storage.getScore(),
       history: storage.getHistory(),
       selftest: storage.getSelfTest(),
-      drawHistory: storage.getDrawHistory(),
-      drawProgress: storage.getDrawProgress(),
+      drawHistory,
+      drawProgress: storage.getDrawProgress(drawHistory),
       bankProgress: storage.getBankProgress(),
     };
   }, [refresh]);
@@ -148,20 +150,24 @@ export function RecordsPage() {
                     <tr><th>时间</th><th>题目</th><th>得分</th><th>错误构成</th><th>操作</th></tr>
                   </thead>
                   <tbody>
-                    {data.drawHistory.slice(0, 12).map((r) => (
-                      <tr key={r.id}>
+                    {data.drawHistory.slice(0, 12).map((r, i) => {
+                      const { warning, known } = recordAvailability(r);
+                      return <tr key={`${r.id}-${i}`}>
                         <td>{fmtTime(r.at)}</td>
-                        <td>{r.problemId} {r.problemName}</td>
+                        <td>{r.problemId} {r.problemName}<div className="small">{completionLabels[r.assistance]}</div></td>
                         <td><span className={r.score >= 100 ? 'ok-text' : 'no-text'}>{r.score}</span></td>
                         <td className="small">
                           缺{r.counts.missing ?? 0} · 多{r.counts.extra ?? 0} · 位{r.counts.position ?? 0} · 线{r.counts.linetype ?? 0} · 投{r.counts.projection ?? 0}
                         </td>
                         <td>
-                          <Link className="chip-btn" to={`/practice?problem=${r.problemId}`}>重画此题</Link>
-                          <Link className="text-link" to={`/workbench?problem=${r.problemId}`}>看动画</Link>
+                          {warning && <div className="small">{warning}</div>}
+                          {known && <>
+                            <Link className="chip-btn" to={`/practice?problem=${r.problemId}`}>重画此题</Link>
+                            <Link className="text-link" to={`/workbench?problem=${r.problemId}`}>看动画</Link>
+                          </>}
                         </td>
-                      </tr>
-                    ))}
+                      </tr>;
+                    })}
                   </tbody>
                 </table>
               </>

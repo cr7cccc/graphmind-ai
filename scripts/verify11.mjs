@@ -1,6 +1,6 @@
 /**
  * 阶段11 浏览器实测：真实绘图→提交→可解释反馈（headless Edge）。
- * 运行：node scripts/verify11.mjs （需先 npm run dev）
+ * 运行：node scripts/verify11.mjs [站点地址] （默认使用 npm run dev）
  */
 import puppeteer from 'puppeteer-core';
 import { createRequire } from 'node:module';
@@ -27,7 +27,7 @@ const page = await browser.newPage();
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error' && !/404|ERR_FAILED/.test(m.text())) errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push(String(e)));
-await page.goto('http://127.0.0.1:5173/practice', { waitUntil: 'networkidle0', timeout: 60000 });
+await page.goto(new URL('/practice', process.argv[2] ?? 'http://127.0.0.1:5173').href, { waitUntil: 'networkidle0', timeout: 60000 });
 await page.waitForSelector('.practice-canvas', { timeout: 20000 });
 
 
@@ -97,7 +97,7 @@ console.log('downs', await page.evaluate(() => window.__dn));
 console.log('student', await page.evaluate(() => [...document.querySelectorAll('.practice-canvas line')].filter(l => ['#101418','#d9822b','#7f9cc4'].includes(l.getAttribute('stroke'))).map(l => [l.getAttribute('x1'), l.getAttribute('y1'), l.getAttribute('x2'), l.getAttribute('y2')].map(Number))));
 check('绘制线段数=参考数', (await segCount()) === refSegs.length, `${await segCount()}/${refSegs.length}`);
 await submit();
-check('完全正确 score=100', (await score()).includes('100'), await score());
+check('完全正确 score=100', /评分\s*100\s*\/\s*100/.test(await score()), await score());
 
 // 2 撤销/重做/清空
 await page.evaluate(() => [...document.querySelectorAll('.practice-tools button')].find((b) => b.textContent === '撤销').click());
@@ -127,14 +127,12 @@ check('线型错误反馈', /线型/.test(ltTxt), ltTxt.slice(0, 40));
 // 反馈线必须使用“语义色”，且与墨线（#101418）/网格（#eef2f8）明显不同。
 // 不写死具体十六进制：色值由 PracticePage 的 KIND_COLOR 单点定义，此处验证“确实区分”。
 const fb = await page.evaluate(() => {
-  const ink = ['#101418', '#d9822b', '#7f9cc4', '#eef2f8', '#3b6fd4'];
-  const lines = [...document.querySelectorAll('.practice-canvas line')];
+  const lines = [...document.querySelectorAll('.practice-canvas line[role="button"]')];
   const strokes = lines.map((l) => (l.getAttribute('stroke') ?? '').toLowerCase());
-  const feedback = strokes.filter((c) => c && !['#101418', '#eef2f8'].includes(c) && !c.startsWith('rgb(') === false ? true : c && !['#101418', '#eef2f8'].includes(c));
-  return { total: lines.length, colors: [...new Set(strokes.filter(Boolean))], ink };
+  return { total: lines.length, colors: [...new Set(strokes.filter(Boolean))] };
 });
-const nonInk = fb.colors.filter((c) => c !== '#101418' && c !== '#eef2f8');
-check('反馈颜色与墨线/网格明显区分（语义色存在）', nonInk.length >= 1 && fb.total > 0, `${fb.total} 条线，色值 ${fb.colors.join(',')}`);
+const nonInk = fb.colors.filter(c => !['#101418', '#d9822b', '#7f9cc4', '#c8cbd1', '#dedfe3'].includes(c));
+check('反馈颜色与墨线/网格明显区分（语义色存在）', nonInk.length >= 2 && fb.total > 0, `${fb.total} 条线，色值 ${fb.colors.join(',')}`);
 
 // 5 橡皮
 await page.evaluate(() => [...document.querySelectorAll('.practice-tools button')].find((b) => b.textContent === '清空').click());

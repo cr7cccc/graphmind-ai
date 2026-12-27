@@ -176,35 +176,35 @@ check(
 // ---------- 6) 学习记录与练习数据同源（真实作画一次） ----------
 await page.goto(`${BASE}/practice?problem=GM-06`, { waitUntil: 'networkidle0' });
 await sleep(1200);
-const box = await page.evaluate(() => {
+// Use the SVG transform so that margins and letterboxing do not displace the stroke.
+const [p1, p2] = await page.evaluate(() => {
   const svg = document.querySelector('.practice-canvas');
-  const r = svg.getBoundingClientRect();
-  const vb = svg.getAttribute('viewBox').split(/\s+/).map(Number);
-  return { left: r.left, top: r.top, w: r.width, h: r.height, vb };
-});
-const toClient = (mx, my) => ({
-  x: box.left + ((mx + box.vb[0]) / box.vb[2]) * box.w,
-  y: box.top + ((my + box.vb[1]) / box.vb[3]) * box.h,
+  svg.scrollIntoView({block: 'center', behavior: 'instant'});
+  const transform = svg.getScreenCTM();
+  return [5, 55].map(mm => {
+    const { x, y } = new DOMPoint(mm, 5).matrixTransform(transform);
+    if (!svg.contains(document.elementFromPoint(x, y))) throw new Error('Pointer missed the active drawing area');
+    return { x, y };
+  });
 });
 // 用真实指针事件画一条水平粗实线（画布自带网格/端点吸附）
-const p1 = toClient(2, 2);
-const p2 = toClient(box.vb[2] - 2, 2);
 await page.mouse.move(p1.x, p1.y);
 await page.mouse.down();
 await page.mouse.move(p1.x + 20, p1.y, { steps: 4 });
 await page.mouse.move(p2.x, p2.y, { steps: 10 });
 await page.mouse.up();
 await sleep(400);
-const drawnSegs = await page.evaluate(() => document.querySelectorAll('.practice-canvas line[stroke="#101418"], .practice-canvas line[stroke="#d9822b"], .practice-canvas line[stroke="#7f9cc4"]').length);
+const drawnSegs = await page.$$eval('.practice-canvas line[stroke="#101418"]', lines =>
+  lines.map(l => [l.x1, l.y1, l.x2, l.y2].map(coord => coord.baseVal.value)));
 await page.evaluate(() => [...document.querySelectorAll('.practice-tools button')].find((b) => b.textContent.includes('提交判题')).click());
-await sleep(900);
+await page.locator('.practice-evaluation summary').click();
 const judgeText = await page.evaluate(() => {
   const t = [...document.querySelectorAll('.panel-title')].map((x) => x.textContent).find((x) => /评分 \d+ \/ 100/.test(x)) ?? '';
-  const basis = document.querySelector('.bank-solution')?.textContent ?? '';
+  const basis = document.querySelector('.practice-evaluation details[open] .bank-solution')?.innerText ?? '';
   return t + ' || ' + basis.replace(/\s+/g, ' ');
 });
 check('真实作画提交后得到判题反馈与公开依据', /评分 \d+ \/ 100/.test(judgeText) && /覆盖比例/.test(judgeText) && /容差/.test(judgeText), judgeText.slice(0, 110));
-check('画布确实产生图线', drawnSegs >= 1, `${drawnSegs} 条`);
+check('画布确实产生图线且两端毫米坐标无偏移', JSON.stringify(drawnSegs) === '[[5,5,55,5]]', JSON.stringify(drawnSegs));
 
 await page.goto(`${BASE}/records`, { waitUntil: 'networkidle0' });
 await sleep(900);

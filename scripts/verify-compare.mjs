@@ -105,7 +105,16 @@ export async function verifyComparison(page, url = 'http://127.0.0.1:5173/solver
     await page.focus(legend);
     await page.keyboard.press('Space');
     assert.equal(await page.$eval(legend, b => b.getAttribute('aria-pressed')), 'false');
-    const zoom = label => page.locator(`.compare-panel button[aria-label="${label}对照图"]`).click();
+    const zoom = async label => {
+      const button = await page.waitForSelector(`.compare-panel button[aria-label="${label}对照图"]`);
+      // Keyboard navigation can leave this row behind the fixed navigation bar.
+      await button.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      assert.ok(await button.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }), 'zoom control must be unobstructed for a physical click');
+      await button.click();
+    };
     assert.equal(await width(), normal);
     await zoom('放大');
     assert.ok(await width() < normal);

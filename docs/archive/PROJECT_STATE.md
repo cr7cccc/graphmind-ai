@@ -1,6 +1,10 @@
 # PROJECT_STATE — GraphMind AI
 
-## 当前状态：V1.0.0 正式发布完成（阶段15）— 公网匿名全流程验收通过
+## v1.0.8 本地开发状态 · 2026-12-27
+
+基于 `main` 上保留的 v1.0.7 未提交工作区完成多解判分反馈、复练记录和跨题状态修复。已构建并验证 Windows x64 免安装程序。详见[练习说明](../guide/PRACTICE.md)与[测试报告](../quality/TEST_REPORT.md)。
+
+## 历史状态：V1.0.0 正式发布完成（阶段15）— 公网匿名全流程验收通过
 
 正式发布记录与验收清单：[RELEASE.md](RELEASE.md)
 跨工具交接：[AGENTS.md](../../AGENTS.md)（AI 助手必读规则）· [HANDOFF.md](HANDOFF.md)（迁移与恢复步骤）

@@ -14,6 +14,7 @@ npm run dev
 ## 项目文档
 
 - [开发、Windows 构建与发布](docs/BUILD.md)
+- [绘图练习、判分参考和复练记录](docs/guide/PRACTICE.md)
 - [功能、架构与算法](docs/README.md)
 - [历史 Windows 程序中的桌面运行代码](archive/windows-shell/README.md)
 
