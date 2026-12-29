@@ -176,7 +176,7 @@ button:not(:disabled):active, .primary-btn:active, .ghost-btn:active { transform
 .story-visual figure:nth-child(even) { transform: translateY(12px); }
 .story-visual .mini-view { display: block; width: 100%; height: clamp(105px, 14vw, 205px); }
 .story-visual figcaption { font-size: 12px; margin-top: 6px; }
-.story-visual .viewer3d { width: 100%; height: clamp(250px, 34vw, 430px); }
+.story-visual.visual-model, .story-visual .viewer3d { width: 100%; height: clamp(250px, 34vw, 430px); }
 .home-library { width: min(100% - 40px, 1170px); margin: clamp(66px, 9vw, 132px) auto; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 15px; }
 .home-library p { color: #a7a7af; margin: 0; }
 .home-library > .ghost-btn { color: #fff; background: #19191b; border-color: #ffffff2a; text-decoration: none; }
@@ -186,6 +186,27 @@ button:not(:disabled):active, .primary-btn:active, .ghost-btn:active { transform
 .library-link span { color: #b8b8bf; font-size: 13px; }
 
 .page:not(.home-page) :is(.page-title, .page-head h2, .page-header h2) { letter-spacing: -.035em; }
+:is(.problems-page, .records-page, .recognize-page, .solver-page) > .page-head {
+  gap: 10px 24px;
+  margin: 6px 0 2px;
+}
+:is(.problems-page, .records-page, .recognize-page, .solver-page) > .page-head h2 {
+  margin: 0;
+  font-size: clamp(28px, 3vw, 38px);
+  line-height: 1.25;
+}
+:is(.problems-page, .records-page, .recognize-page, .solver-page) > .page-head :is(.page-sub, .page-title p) {
+  color: var(--site-muted);
+  font-size: 15px;
+  margin: 8px 0 0;
+  line-height: 1.6;
+}
+@media (max-width: 640px) {
+  :is(.problems-page, .records-page, .recognize-page, .solver-page) > .page-head {
+    gap: 4px;
+    margin-top: 0;
+  }
+}
 .page:not(.home-page) :is(.card, .tabpane) { border-radius: 16px; box-shadow: 0 4px 16px #0000000a; }
 .page:not(.home-page) :is(.card-head, .tabs) { background: color-mix(in srgb, var(--site-surface) 95%, var(--site-fg)); }
 .viewer3d {
@@ -205,6 +226,19 @@ button:not(:disabled):active, .primary-btn:active, .ghost-btn:active { transform
   background-size: 96px 96px, 96px 96px, 16px 16px, 16px 16px;
 }
 .page .mini-view, .page .practice-canvas, .page .rec-canvas { background: transparent; }
+.page .cand-missing .mini-view { background-color: var(--draft-paper); border: 0; border-radius: 12px; }
+.page .solver-cands { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+.page .candidate-card { min-width: 0; padding: 14px; gap: 10px; border-radius: 15px; }
+.page .candidate-card .cand-params { overflow-wrap: anywhere; word-break: normal; font-size: 12px; }
+.page .candidate-card .cand-diff { font-size: 13px; }
+.page .candidate-card .ghost-btn { min-height: 40px; margin-top: auto; }
+.page .solver-dims input {
+  min-width: 0;
+  border: 1px solid var(--site-border);
+  background-color: var(--site-bg);
+  color: var(--site-fg);
+}
+.page .solver-dims input[aria-invalid=true] { border-color: var(--danger); }
 .practice-paper { background: var(--draft-paper); line-height: 0; border-radius: 12px; overflow: hidden; }
 .drawing2d > svg, .draft-canvas > svg { background: transparent; }
 .drawing2d .view-label, .drawing2d .dim-text { fill: #24262b; paint-order: stroke; stroke: var(--draft-paper); stroke-width: 1.4px; stroke-linejoin: round; }
@@ -212,6 +246,29 @@ button:not(:disabled):active, .primary-btn:active, .ghost-btn:active { transform
 .drawing2d .dims .dim-text { font-size: 4.8px; }
 .workbench-page { max-width: 1780px; padding-inline: clamp(12px, 2.4vw, 40px); }
 .wb-quickbar { padding: 8px 12px; border-radius: 16px; box-shadow: 0 8px 22px #0000000d; }
+.wb-guide {
+  width: min(460px, calc(100vw - 36px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: auto;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+}
+.wb-guide::backdrop { background: #0a102467; }
+.wb-guide .onboard-panel {
+  padding: clamp(20px, 4vw, 28px);
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.wb-guide h3 { margin: 0 0 14px; font-size: 21px; letter-spacing: -.025em; }
+.wb-guide .onboard-list { color: var(--site-muted); font-size: 14px; line-height: 1.7; gap: 12px; }
+.wb-guide .onboard-list b { color: var(--site-fg); }
+.wb-guide .modal-actions { gap: 10px; margin-top: 22px; }
+.wb-guide .modal-actions button { min-height: 44px; padding-inline: 18px; }
 .wb-layout { grid-template: "tools paper inspector" auto "tools timeline inspector" auto "tools model inspector" auto / minmax(185px, .65fr) minmax(0, 2.65fr) minmax(230px, .85fr); align-items: start; }
 .wb-layout.sidebar-collapsed { grid-template: "paper inspector" auto "timeline inspector" auto "model inspector" auto / minmax(0, 3fr) minmax(230px, 1fr); }
 .wb-left { grid-area: tools; }
@@ -292,6 +349,9 @@ button:not(:disabled):active, .primary-btn:active, .ghost-btn:active { transform
 @media (max-width: 860px) {
   .wb-layout, .wb-layout.sidebar-collapsed { display: flex; flex-direction: column; align-items: stretch; }
   .wb-left { order: 1; }
+  .wb-left .model-list { padding: 3px 3px 9px; scroll-padding-inline: 3px; overscroll-behavior-inline: contain; }
+  .wb-left .model-card { width: clamp(178px, 73%, 238px); }
+  .wb-left .m-desc { font-size: 12px; line-height: 1.55; }
   .wb-inspector { order: 2; }
   .wb-layout .drawing-card .drawing2d { min-height: clamp(320px, 67vw, 530px); }
   .workbench-page:is([data-pane="teach"], [data-pane="practice"]) .inspector-params { display: none; }

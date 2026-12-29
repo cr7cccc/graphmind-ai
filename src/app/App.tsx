@@ -2,7 +2,7 @@
  * App — 路由与全局布局（顶栏导航 / 页脚 / 关于对话框）。
  * 页面：首页 / 工作台 / 交互题库 / 学习记录 / 帮助。
  */
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { useGlassLighting } from './useGlassLighting';
 import { HomePage } from './pages/HomePage';
@@ -128,6 +128,13 @@ export function App() {
   const menuButton = useRef<HTMLButtonElement>(null);
   const aboutButton = useRef<HTMLButtonElement>(null);
   useGlassLighting(shell);
+
+  useLayoutEffect(() => {
+    setMenuOpen(false);
+    if (!location.hash && !document.activeElement?.closest('.bank-detail')) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+  }, [location.pathname]);
 
   useEffect(() => {
     if (!menuOpen) return;

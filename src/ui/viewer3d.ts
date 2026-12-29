@@ -58,6 +58,7 @@ export class Viewer3D {
   private controls: OrbitControls;
   private container: HTMLElement;
   private ro: ResizeObserver;
+  private visibility?: IntersectionObserver;
   private raf = 0;
   private disposed = false;
 
@@ -143,7 +144,22 @@ export class Viewer3D {
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(container);
     this.resize();
-    this.loop();
+    // Keep the camera and selection alive when scrolled out of view, but do
+    // not continue to submit GPU work for an invisible canvas.
+    if (typeof IntersectionObserver === 'undefined') {
+      this.loop();
+    } else {
+      this.visibility = new IntersectionObserver(entries => {
+        if (this.disposed) return;
+        if (entries[entries.length - 1].isIntersecting) {
+          if (!this.raf) this.loop();
+        } else {
+          cancelAnimationFrame(this.raf);
+          this.raf = 0;
+        }
+      });
+      this.visibility.observe(container);
+    }
   }
 
   private makeControls(cam: THREE.Camera): OrbitControls {
@@ -706,6 +722,7 @@ export class Viewer3D {
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    this.visibility?.disconnect();
     this.ro.disconnect();
     this.controls.dispose();
     this.clearModel();

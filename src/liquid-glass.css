@@ -176,6 +176,11 @@
   --glass-spot: #9db9ff32;
 }
 [data-theme="dark"] .workbench-page .glass-tutor { --glass-translucent: #242e42dc; }
+.workbench-page .wb-section-nav.glass-toolstrip {
+  --glass-translucent: #f8fbffd9;
+  --glass-blur: 14px;
+}
+[data-theme="dark"] .workbench-page .wb-section-nav.glass-toolstrip { --glass-translucent: #232b38df; }
 .workbench-page :is(.wb-quickbar, .wb-left .tabs, .wb-inspector .glass-surface) {
   box-shadow: inset 0 1px var(--glass-inner), var(--glass-shadow);
 }
@@ -250,7 +255,7 @@
   :is(.glass-dock, .glass-action, .product-story, .glass-toolstrip, .glass-inspector, .glass-tutor, .glass-dialog) {
     --glass-tint: var(--glass-translucent);
   }
-  :is(.topbar.glass-dock, .about-dialog-panel.glass-dialog) {
+  :is(.topbar.glass-dock, .about-dialog-panel.glass-dialog, .wb-section-nav.glass-toolstrip) {
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
     backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
   }
@@ -275,7 +280,7 @@
 }
 @media (prefers-reduced-transparency: reduce) {
   .glass-surface { --glass-tint: var(--glass-opaque); }
-  :is(.topbar.glass-dock, .about-dialog-panel.glass-dialog) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :is(.topbar.glass-dock, .about-dialog-panel.glass-dialog, .wb-section-nav.glass-toolstrip) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-glass-light]::before { display: none; }

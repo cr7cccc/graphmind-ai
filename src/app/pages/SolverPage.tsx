@@ -13,11 +13,12 @@ import { extractView } from '../../core/exercise';
 import { COMBO_META, type SolverOutcome, type ViewCombo } from '../../engines/ThirdViewSolver';
 import { runSolver, SOLVER_CANCELLED, type SolverHandle } from '../solverRunner';
 import type { ViewId } from '../../core/types';
-import { MiniView } from '../components/MiniView';
+import { MiniView, commonFrame } from '../components/MiniView';
 import { CandidateComparison } from '../components/CandidateComparison';
 import { AiAnalysis } from '../components/AiAnalysis';
 import { explainSolver, type SolverContext } from '../aiGeometry';
 import { useStore, useToast } from '../store';
+import './SolverPage.css';
 
 const STATUS_LABEL: Record<SolverOutcome['status'], string> = {
   unique: '唯一验证候选',
@@ -34,8 +35,12 @@ const initialInput = {
   cell: 10,
   dimL: '', dimW: '', dimH: '',
   allowCurved: true, reqSlot: false, reqHole: false, reqStep: false,
-  maxCand: 2000, maxMs: 6000,
+  maxCand: '2000', maxMs: '6000',
 };
+
+const viewName = { front: '主视图', top: '俯视图', left: '左视图' };
+const validDimension = (v: string) => !v.trim() || (Number.isFinite(Number(v)) && Number(v) > 0);
+const validBudget = (v: string) => Number.isSafeInteger(Number(v)) && Number(v) > 0;
 
 export function SolverPage() {
   const { dispatch } = useStore();
@@ -51,6 +56,7 @@ export function SolverPage() {
   const [cancelNote, setCancelNote] = useState('');
   const progressRef = useRef(0);
   const handleRef = useRef<SolverHandle | null>(null);
+  const resultsRef = useRef<HTMLElement>(null);
   useEffect(() => () => {
     const handle = handleRef.current;
     handleRef.current = null;
@@ -79,9 +85,13 @@ export function SolverPage() {
 
   const known = COMBO_META[combo].known;
   const missing = COMBO_META[combo].missing;
+  const images = sourceDrawing ? known.map(v => extractView(sourceDrawing, v)) : [];
+  const frame = commonFrame(images);
+  const badDimensions = ![dimL, dimW, dimH].every(validDimension);
+  const badBudget = ![maxCand, maxMs].every(validBudget);
 
   const run = () => {
-    if (handleRef.current) return;
+    if (handleRef.current || badDimensions || badBudget) return;
     if (!sourceDrawing) {
       push('来源模型几何重建失败，无法提供已知视图');
       return;
@@ -99,7 +109,7 @@ export function SolverPage() {
         L: num(dimL), W: num(dimW), H: num(dimH),
         allowCurved, requireSlot: reqSlot, requireHole: reqHole, requireStep: reqStep,
       },
-      budget: { maxCandidates: maxCand, maxMs },
+      budget: { maxCandidates: Number(maxCand), maxMs: Number(maxMs) },
     };
     const handle = runSolver(
       {
@@ -137,11 +147,10 @@ export function SolverPage() {
   return (
     <div className="page solver-page">
       <div className="page-head">
-        <h2>第三视图求解工作台</h2>
-        <p className="page-sub">
-          已知两视图 → 投影约束 → 三维可行域（视觉壳）→ 受限候选搜索 → <b>重投影一致性验证</b> → 生成缺失视图。
-          只有通过验证的候选才会展示；多解显式列出，不猜测唯一立体。
-        </p>
+        <div>
+          <h2>第三视图求解</h2>
+          <p className="page-sub">选择两个已知视图，只展示通过重投影验证的候选。</p>
+        </div>
       </div>
 
       <div className="solver-layout">
@@ -167,43 +176,64 @@ export function SolverPage() {
               {[5, 10, 20].map((c) => <option key={c} value={c}>{c} mm</option>)}
             </select>
           </label>
-          <p className="panel-hint">已知两视图（来源模型的第三视图被隐藏）：</p>
-          <div className="solver-known">
-            {sourceDrawing && known.map((v) => (
-              <figure key={v}>
-                <MiniView graphic={extractView(sourceDrawing, v)} title={`${v} 已知视图`} />
-                <figcaption>{v === 'front' ? '主视图' : v === 'top' ? '俯视图' : '左视图'}</figcaption>
-              </figure>
-            ))}
-          </div>
           <h3 className="panel-title">补充尺寸（可选，mm）</h3>
           <div className="solver-dims">
-            <label>L<input value={dimL} onChange={(e) => changeInput('dimL', e.target.value)} placeholder="自动" inputMode="decimal" /></label>
-            <label>W<input value={dimW} onChange={(e) => changeInput('dimW', e.target.value)} placeholder="自动" inputMode="decimal" /></label>
-            <label>H<input value={dimH} onChange={(e) => changeInput('dimH', e.target.value)} placeholder="自动" inputMode="decimal" /></label>
+            {(['dimL', 'dimW', 'dimH'] as const).map((k, i) => (
+              <label key={k}>{['长 L', '宽 W', '高 H'][i]}
+                <input value={input[k]} onChange={e => changeInput(k, e.target.value)} placeholder="自动" inputMode="decimal"
+                  aria-invalid={!validDimension(input[k])} aria-describedby={validDimension(input[k]) ? undefined : 'dimension-error'} />
+              </label>
+            ))}
+          </div>
+          {badDimensions && <p className="no-text" role="alert" id="dimension-error">请输入大于零的有限毫米数，未知尺寸请留空。</p>}
+          <div className="solver-actions">
+            <button className="primary-btn" type="button" onClick={run} disabled={running || badDimensions || badBudget}>
+              {running ? `求解中… 已评估 ${progress}` : `求解${viewName[missing]}`}
+            </button>
+            {running && (
+              <button className="chip-btn" type="button" onClick={() => handleRef.current?.cancel()}>取消求解</button>
+            )}
+            {outcome && (
+              <button className="chip-btn solver-jump" type="button" onClick={() => {
+                resultsRef.current?.focus({ preventScroll: true });
+                resultsRef.current?.scrollIntoView({ block: 'start' });
+              }}>查看结果 ↓</button>
+            )}
           </div>
           <h3 className="panel-title">几何特征约束</h3>
+          <div className="solver-features">
           <label className="check-row"><input type="checkbox" checked={allowCurved} onChange={(e) => changeInput('allowCurved', e.target.checked)} />允许曲面候选（圆柱/圆锥/球/开槽圆柱/圆孔）</label>
           <label className="check-row"><input type="checkbox" checked={reqSlot} onChange={(e) => changeInput('reqSlot', e.target.checked)} />必须含槽/缺口</label>
           <label className="check-row"><input type="checkbox" checked={reqHole} onChange={(e) => changeInput('reqHole', e.target.checked)} />必须含孔</label>
           <label className="check-row"><input type="checkbox" checked={reqStep} onChange={(e) => changeInput('reqStep', e.target.checked)} />必须含阶梯</label>
-          <h3 className="panel-title">计算预算</h3>
-          <div className="solver-dims">
-            <label>候选上限<input value={maxCand} onChange={(e) => changeInput('maxCand', Number(e.target.value) || 1)} inputMode="numeric" /></label>
-            <label>毫秒上限<input value={maxMs} onChange={(e) => changeInput('maxMs', Number(e.target.value) || 1)} inputMode="numeric" /></label>
           </div>
-          <button className="primary-btn" type="button" onClick={run} disabled={running}>
-            {running ? `求解中… 已评估 ${progress}` : `求解${COMBO_META[combo].label.split('→')[1] ?? ''}`}
-          </button>
-          {running && (
-            <button className="chip-btn" type="button" onClick={() => handleRef.current?.cancel()}>取消求解</button>
-          )}
+          <h3 className="panel-title">计算预算</h3>
+          <div className="solver-dims solver-budget">
+            <label>候选上限<input value={maxCand} onChange={e => changeInput('maxCand', e.target.value)} inputMode="numeric"
+              aria-invalid={!validBudget(maxCand)} aria-describedby={!validBudget(maxCand) ? 'budget-error' : undefined} /></label>
+            <label>毫秒上限<input value={maxMs} onChange={e => changeInput('maxMs', e.target.value)} inputMode="numeric"
+              aria-invalid={!validBudget(maxMs)} aria-describedby={!validBudget(maxMs) ? 'budget-error' : undefined} /></label>
+          </div>
+          {badBudget && <p className="no-text" role="alert" id="budget-error">候选上限和毫秒上限都应为正整数。</p>}
         </section>
 
-        <section className="card solver-results">
-          <h3 className="panel-title">求解结果</h3>
+        <section className="card solver-preview">
+          <div className="card-head">
+            <h3>已知视图</h3>
+            <span>待求{viewName[missing]}</span>
+          </div>
+          {sourceDrawing ? <div className="solver-known">
+            {known.map((v, i) => <figure key={v}>
+              <MiniView graphic={images[i]} frame={frame} title={viewName[v]} />
+              <figcaption>{viewName[v]}</figcaption>
+            </figure>)}
+          </div> : <p role="alert">来源模型无法生成视图，请更换来源。</p>}
+        </section>
+
+        <section className="card solver-results" ref={resultsRef} tabIndex={-1} aria-labelledby="solver-results-title">
+          <h3 className="panel-title" id="solver-results-title">求解结果</h3>
           {result && !running && <AiAnalysis label="AI 解释求解结果" subject={result} build={() => explainSolver(result.outcome, result.input)} />}
-          {!outcome && !running && <p className="empty-state" role="status">{cancelNote || '选择组合与来源后点击求解。搜索空间 = 视觉壳 + 受支持规格在固定包围盒下的形状参数格。'}</p>}
+          {!outcome && !running && <p className="empty-state" role="status">{cancelNote || `点击“求解${viewName[missing]}”开始搜索。若有多个候选，可叠图比较它们的差异。`}</p>}
           {running && <p className="empty-state">正在建立投影约束、构造视觉壳并逐候选重投影验证…（{handleRef.current?.mode === 'main' ? '本环境无 Worker，已在主线程按预算求解' : '后台线程求解，页面可继续操作'}；已评估 {progress} 个候选，可随时取消）</p>}
           {outcome && (
             <>
@@ -232,7 +262,9 @@ export function SolverPage() {
                       <span>缺失视图：{c.missingViewId === 'front' ? '主视图' : c.missingViewId === 'top' ? '俯视图' : '左视图'}</span>
                     </div>
                     <p className="cand-diff">{c.difference}</p>
-                    <p className="cand-params">体积 {c.volumeMm3.toFixed(0)} mm³ · 参数 {JSON.stringify(c.params)}</p>
+                    <p className="cand-params">体积 {c.volumeMm3.toFixed(0)} mm³
+                      {Object.entries(c.params).map(([key, value]) => <span key={key}> · {key} = {value}</span>)}
+                    </p>
                     {c.load ? (
                       <button className="ghost-btn small" type="button" onClick={() => loadCandidate(c.load!.specId, c.load!.params)}>
                         载入工作台对照 →

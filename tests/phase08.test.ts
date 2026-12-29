@@ -1,7 +1,7 @@
 /**
  * 阶段08 测试 — 题库逐题验证（几何/答案/动画/交互数据真实可复现）。
  * 每题：模型审计通过、答案=标准投影、动画末帧=答案、步骤覆盖无遗漏、
- * 典型错误与答案不同、自测恰一正确、难度分层 4/4/4、无曲面题型、几何互不重复。
+ * 典型错误与答案不同、自测恰一正确、难度分层 4/5/5、无曲面题型、几何互不重复。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -40,7 +40,7 @@ test('题型边界：全部为轴对齐单元规格，不含曲面/斜面/圆柱
   }
 });
 
-test('几何互不重复：12 题标准模型签名两两不同（禁止改名换色充数）', () => {
+test('几何互不重复：所有题目的标准模型签名两两不同（禁止改名换色充数）', () => {
   const sigs = BANK.map((p) => {
     const loaded = loadProblem(p);
     return geoSignature(loaded.answer) + '@' + p.specId + '@' + JSON.stringify(p.params);

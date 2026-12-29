@@ -8,7 +8,7 @@
  *
  * 自动识别使用本地确定性 CV。用户可主动将缩放预览交给已配置的视觉模型获取校正建议。
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { binarize, otsu, recognize, type BinaryImage, type DetectedSegment } from '../../core/imagecv';
 import { COMBO_META, type SolverOutcome, type SolverConstraints, type ViewCombo } from '../../engines/ThirdViewSolver';
 import { assembleUploadContours } from '../../engines/UploadContours';
@@ -21,6 +21,7 @@ import { AiAnalysis } from '../components/AiAnalysis';
 import { explainSolver, type SolverContext } from '../aiGeometry';
 import { calibrationNames, emptyCalibration, readPoint, readScale, UploadCalibrationPanel, type UploadCalibration } from '../components/UploadCalibration';
 import { useAi } from '../ai';
+import './RecognizePage.css';
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_DIM = 1200;
@@ -47,7 +48,7 @@ interface DrawingWork {
 }
 
 type Mode = 'inspect' | 'add' | 'move' | 'region' | 'calibrate';
-type UploadPhase = 'empty' | 'loading' | 'ready' | 'failed';
+type UploadPhase = 'empty' | 'loading' | 'ready' | { failed: string };
 
 const VIEW_LABEL: Record<ViewId, string> = { front: '主视图', top: '俯视图', left: '左视图' };
 
@@ -57,6 +58,7 @@ export function RecognizePage() {
   const [status, setStatus] = useState<string>('');
   const [work, setWork] = useState<DrawingWork | null>(null);
   const [uploadPhase, setUploadPhase] = useState<UploadPhase>('empty');
+  const [dragging, setDragging] = useState(false);
   const canUseWork = work !== null && uploadPhase === 'ready';
   const [zoom, setZoom] = useState(1);
   const [regions, setRegions] = useState<Record<ViewId, Region | null>>({ front: null, top: null, left: null });
@@ -77,6 +79,15 @@ export function RecognizePage() {
   const readRef = useRef<AbortController | null>(null);
   const recognizeTimer = useRef<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const uploadButton = useRef<HTMLButtonElement>(null);
+  const uploadAlert = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // A late error may arrive while the user is at the bottom of the old
+    // result. Reveal the failure, but leave reusing a drawing to the user.
+    if (typeof uploadPhase !== 'object') return;
+    uploadAlert.current?.focus({ preventScroll: true });
+    uploadAlert.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [uploadPhase]);
   useEffect(() => () => {
     const handle = solveRef.current;
     solveRef.current = null;
@@ -165,8 +176,7 @@ export function RecognizePage() {
       setStatus(`图片已载入：${file.name}`);
     } catch (failure) {
       if (read.signal.aborted || readRef.current !== read) return;
-      setError(`上传失败：${failure instanceof Error ? failure.message : String(failure)}`);
-      setUploadPhase('failed');
+      setUploadPhase({ failed: failure instanceof Error ? failure.message : String(failure) });
       setStatus('');
     } finally {
       if (readRef.current === read) readRef.current = null;
@@ -493,37 +503,75 @@ export function RecognizePage() {
   };
 
   return (
-    <div className="page recognize-page">
+    <div className="page recognize-page"
+      onDragOver={event => {
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'copy';
+        setDragging(true);
+      }}
+      onDragLeave={event => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDragging(false);
+      }}
+      onDrop={event => {
+        if (!event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        setDragging(false);
+        const files = event.dataTransfer.files;
+        // 文件选择和拖放共用解码、取消、旧图锁定与标定失效逻辑。
+        if (files.length) void onFile(files[files.length - 1]);
+      }}>
       <div className="page-head">
-        <h2>图纸上传 · 识别 · 校正</h2>
-        <p className="page-sub">
-          上传 JPG/PNG/WebP（≤8MB）→ 标记视图区域 → 确定性 CV 候选识别 → 叠加检查与手动校正 → 确认后交求解引擎。
-          本地识别只生成待校正的候选。主动点击 AI 分析时，才会向已配置的服务发送当前图片预览。
-        </p>
-        <p className="panel-hint">
-          能力核查：Qoder Cloud Agents 已配置但托管会话契约为文本块、无已验证视觉输入路径，且后端开通需另行授权；
-          故本页自动识别为本地确定性 CV（Otsu+Hough），尺寸文字与曲线不支持自动识别，需人工录入/描线。
-        </p>
+        <div>
+          <h2>图纸识别与校正</h2>
+          <p className="page-sub">在本机提取图线，核对尺寸与轮廓后求解第三视图。</p>
+        </div>
       </div>
 
       {error && <div className="solve-banner contradiction" role="alert"><b>反馈</b><p>{error}</p></div>}
+      {typeof uploadPhase === 'object' && (
+        <div className="solve-banner contradiction rec-recovery">
+          <div ref={uploadAlert} role="alert" tabIndex={-1}>
+            <b>上传失败</b>
+            <p>{uploadPhase.failed}</p>
+            {work && <p>预览仍是上一张图纸，已暂停识别、编辑和分析。</p>}
+          </div>
+          {work && <button className="chip-btn" type="button" onClick={() => {
+            setUploadPhase('ready');
+            setStatus('已恢复上一张图纸。');
+            uploadButton.current?.focus({ preventScroll: true });
+          }}>继续使用上一张</button>}
+        </div>
+      )}
       <p className="panel-hint rec-status" role="status">{status}</p>
 
-      <div className="rec-toolbar">
-        <button className="primary-btn small rec-upload" type="button" onClick={() => fileInput.current?.click()}>上传图片</button>
+      <div className={`rec-toolbar rec-drop${work ? '' : ' is-empty'}${dragging ? ' is-dragging' : ''}`}>
+        {!work && <>
+          <svg className="rec-file-icon" viewBox="0 0 88 88" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+            <path d="M23 10h28l17 17v44a6 6 0 0 1-6 6H23a6 6 0 0 1-6-6V16a6 6 0 0 1 6-6Z"/>
+            <path d="M50 10v13a5 5 0 0 0 5 5h13M30 44V29h8v8h10v7H30Zm0 6h18v10H30zM38 50v10"/>
+            <circle cx="66" cy="65" r="17" fill="var(--site-surface)"/>
+            <path d="M66 73V57m-6 6 6-6 6 6"/>
+          </svg>
+          <h3>{dragging ? '松开以载入图纸' : '拖放图纸到这里'}</h3>
+          <p id="rec-formats">支持 JPG、PNG 和 WebP，单张不超过 8 MB</p>
+        </>}
+        <button ref={uploadButton} className="primary-btn small rec-upload" type="button" aria-describedby={work ? undefined : 'rec-formats'}
+          onClick={() => fileInput.current?.click()}>上传图片</button>
         <input ref={fileInput} type="file" hidden accept={ACCEPT.join(',')} onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           if (!file) return;
           event.currentTarget.value = '';
           void onFile(file);
         }} />
+        {work && <>
         <button className="chip-btn" type="button" disabled={!canUseWork} onClick={rotateDrawing}>旋转90°</button>
         <label className="draft-speed">缩放
           <input type="range" min={0.4} max={2.5} step={0.1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} disabled={!canUseWork} />
         </label>
         <div className="seg-group" role="group" aria-label="编辑模式">
           {(['inspect', 'add', 'move', 'region'] as const).map((m) => (
-            <button key={m} className={`seg-btn${mode === m ? ' on' : ''}`} type="button" disabled={!canUseWork} onClick={() => { addPending.current = null; setMode(m); }}>
+            <button key={m} className={`seg-btn${mode === m ? ' on' : ''}`} aria-pressed={mode === m} type="button" disabled={!canUseWork} onClick={() => { addPending.current = null; setMode(m); }}>
               {m === 'inspect' ? '检查' : m === 'add' ? '添加线' : m === 'move' ? '移动端点' : '划区域'}
             </button>
           ))}
@@ -532,23 +580,26 @@ export function RecognizePage() {
           {(Object.keys(VIEW_LABEL) as ViewId[]).map((v) => <option key={v} value={v}>{VIEW_LABEL[v]}</option>)}
         </select>
         <button className="primary-btn small" type="button" disabled={!canUseWork || busy} onClick={runRecognize}>识别候选</button>
+        </>}
       </div>
+      {!work && <ol className="rec-guide">
+        <li><h3>划定视图</h3><p>选择正对图纸拍摄的清晰图片，分别框出已知视图。</p></li>
+        <li><h3>标定尺寸</h3><p>在图上选取两个端点，输入实际距离。尺寸文字需手动录入。</p></li>
+        <li><h3>校正与求解</h3><p>核对直线和虚线，补齐轮廓后确认求解。暂不自动提取曲线。</p></li>
+      </ol>}
+      {!work && <p className="rec-privacy">本地识别无需联网。只有主动点击 AI 分析，才会把当前图片预览发送给你配置的服务。</p>}
 
-      {work && !canUseWork && (
+      {work && uploadPhase === 'loading' && (
         <div className="solve-banner">
           <b>上一张图纸</b>
-          <p>{uploadPhase === 'loading' ? '正在读取新图纸。' : '选择继续使用上一张后，可恢复识别、编辑和求解。'}</p>
-          {uploadPhase === 'failed' && <button className="chip-btn" type="button" onClick={() => {
-            setUploadPhase('ready');
-            setError(null);
-            setStatus('已恢复上一张图纸。');
-          }}>继续使用上一张</button>}
+          <p>正在读取新图纸。</p>
         </div>
       )}
 
       {work && (
         <div className="rec-body">
           <div className="rec-canvas-wrap">
+            {!canUseWork && <div className="rec-readonly">上一张图纸 · 只读</div>}
             <canvas
               ref={canvasRef}
               className="rec-canvas"
@@ -628,6 +679,7 @@ export function RecognizePage() {
       {canUseWork && aiAvailable && (
         <section className="card bank-detail">
           <h3 className="panel-title">视觉校正建议</h3>
+          <p className="panel-hint">点击分析后，当前图片预览和校正参数将发送给你配置的视觉服务。</p>
           <AiAnalysis label="AI 分析当前图片" mode="vision" subject={visionSubject} build={buildVisionRequest} />
         </section>
       )}

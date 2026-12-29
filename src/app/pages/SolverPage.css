@@ -1,0 +1,89 @@
+.solver-page { gap: 22px; }
+.solver-layout {
+  grid-template-columns: minmax(320px, 360px) minmax(0,1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "controls preview" "controls output";
+  gap: 18px;
+}
+.solver-layout > * { min-width: 0; }
+.solver-layout .solver-controls { grid-area: controls; gap: 10px; padding: 18px 20px 20px; }
+.solver-layout .solver-controls .setting-row { padding: 0 0 10px; border-bottom: 0; gap: 8px; }
+.solver-layout .solver-controls select { max-width: 68%; font-size: 14px; padding-inline: 9px; min-height: 40px; }
+.solver-layout .solver-controls .setting-row span { flex: none; }
+.solver-layout .solver-controls .setting-row:nth-of-type(3) { padding-bottom: 0; }
+.solver-layout .solver-controls .panel-title, .solver-layout .solver-results > .panel-title, .solver-preview h3 {
+  font-size: 17px;
+  margin: 0;
+  color: var(--site-fg);
+  letter-spacing: -.015em;
+  line-height: 1.45;
+}
+.solver-layout .solver-controls .panel-title:not(:first-child) {
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--site-border);
+  font-size: 15px;
+}
+.solver-page .solver-dims { gap: 10px; margin: 0; }
+.solver-page .solver-dims label { min-width: 0; font-size: 13px; }
+.solver-page .solver-budget { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.solver-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.solver-controls .solver-actions .primary-btn { flex: 1 1 auto; margin: 0; min-height: 46px; }
+.solver-actions .chip-btn { padding: 8px 14px; min-height: 44px; font-size: 14px; border-radius: 12px; }
+.solver-actions .solver-jump { color: var(--site-accent); }
+.solver-features { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 10px; }
+.solver-features .check-row { align-items: center; gap: 6px; min-height: 35px; padding: 3px 0; }
+.solver-features .check-row:first-child { grid-column: 1 / -1; }
+.solver-features input { margin: 0; }
+.solver-controls .no-text { margin: 0; font-size: 13px; }
+.solver-preview { grid-area: preview; }
+.solver-page .solver-preview .card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px 0;
+  background: transparent;
+  border-bottom: 0;
+}
+.solver-preview .card-head span { color: var(--site-accent); font-size: 14px; }
+.solver-preview .solver-known { padding: 18px 22px 22px; margin: 0; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.solver-preview .solver-known figure { min-width: 0; }
+.solver-preview .solver-known figcaption { font-size: 14px; }
+.solver-preview .solver-known .mini-view {
+  height: clamp(160px, 19vw, 250px);
+  max-height: none;
+  background-color: var(--draft-paper);
+  background-image: linear-gradient(#6088b411 1px,transparent 1px), linear-gradient(90deg,#6088b411 1px, transparent 1px);
+  background-size: 20px 20px;
+  background-position: center;
+  border: 0;
+  border-radius: 14px;
+  padding: 10px;
+}
+.solver-results { grid-area: output; padding: 20px 22px; scroll-margin-top: 94px; }
+.solver-results:focus-visible { outline: 2px solid var(--site-accent); outline-offset: 3px; }
+.solver-results > .empty-state { text-align: start; line-height: 1.7; font-size: 14px; padding: 12px 0 0; }
+.solver-results > .solve-banner { margin-top: 14px; }
+.solver-results > .solve-banner, .solver-results .panel-hint { font-size: 14px; }
+.solver-results .solve-meta { font-size: 13px; }
+@media (max-width: 1000px) {
+  .solver-page .solver-layout {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: auto;
+    grid-template-areas: "preview" "controls" "output";
+  }
+  .solver-layout .solver-controls .setting-row { padding-bottom: 0; }
+}
+@media (max-width: 540px) {
+  .solver-page, .solver-page .solver-layout { gap: 14px; }
+  .solver-layout .solver-controls, .solver-results { padding: 16px; }
+  .solver-layout .solver-controls select { max-width: 65%; padding-inline: 4px; font-size: 13px; }
+  .solver-page .solver-preview .card-head { padding: 14px 16px 0; }
+  .solver-preview .solver-known { padding: 12px 14px; gap: 10px; }
+  .solver-preview .solver-known .mini-view { padding: 0; height: 114px; }
+  .solver-features .check-row { min-height: 42px; font-size: 13px; }
+}
+@media (max-width: 355px) {
+  .solver-page .solver-controls .setting-row { flex-wrap: wrap; }
+  .solver-page .solver-controls select { max-width: 100%; }
+}

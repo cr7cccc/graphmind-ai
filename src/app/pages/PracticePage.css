@@ -61,9 +61,28 @@
   .practice-history .history-actions { flex: 1 0 100%; }
   .practice-history .history-actions button { flex: 1; }
 }
-.practice-page .page-head { margin-bottom: 0; }
-.practice-page .page-sub { margin: 0; color: var(--site-muted); }
-.practice-page .practice-toolbar { margin: 2px 0; }
+.practice-page { gap: 18px; }
+.practice-page .page-head { margin: 4px 0 0; }
+.practice-page .page-head h2 { font-size: clamp(28px, 3vw, 38px); line-height: 1.25; margin: 0; }
+.practice-page .page-sub { margin: 7px 0 0; color: var(--site-muted); }
+.practice-boundary { font-size: 14px; line-height: 1.5; color: var(--site-muted); margin: 4px 0 0; }
+.practice-page .practice-toolbar { margin: 0; gap: 12px; }
+.practice-toolbar .seg-group { padding: 3px; border-radius: 12px; }
+.practice-toolbar .seg-group button { min-height: 38px; padding-inline: 14px; font-size: 14px; border-radius: 9px; }
+.practice-page .practice-toolbar select { font-size: 14px; padding-inline: 12px; height: 44px; border-radius: 12px; }
+.practice-page .bank-known-views { gap: 12px; }
+.practice-page .bank-known-views figure:only-child { grid-column: 1 / -1; }
+.practice-page .bank-known-views .mini-view {
+  border-radius: 13px;
+  border: 1px solid var(--site-border);
+  height: 124px;
+  background-color: var(--draft-paper);
+  background-image: linear-gradient(#6088b411 1px,transparent 1px), linear-gradient(90deg,#6088b411 1px,transparent 1px);
+  background-size: 16px 16px;
+  background-position: center;
+}
+.practice-page .bank-known-views figcaption { font-size: 13px; padding-top: 6px; }
+.practice-readout { display: flex; justify-content: space-between; gap: 5px 12px; flex-wrap: wrap; min-height: 19px; line-height: 19px; font-size: 13px; color: var(--site-muted); font-variant-numeric: tabular-nums; }
 .practice-page .practice-body { gap: 20px; }
 .practice-page .practice-right { gap: 14px; }
 .practice-page .practice-right .card,
@@ -82,11 +101,28 @@
   font-size: 13px;
   min-height: 36px;
 }
-.practice-page .practice-tools { gap: 8px 10px; }
-.practice-page .practice-tools .check-row { font-size: 13px; }
+.practice-page .practice-tools { gap: 6px 8px; margin-top: 4px; padding: 12px 14px 8px; border-radius: 16px; border: 1px solid var(--site-border); background: var(--site-surface); }
+.practice-page .practice-tools button { min-height: 36px; font-size: 13px; }
+.practice-page .practice-tools .check-row { font-size: 13px; gap: 6px; }
+.practice-tools .check-row input { margin: 0; }
+.practice-page .practice-legend { font-size: 12px; }
 .practice-page .practice-canvas :is(line, polyline, polygon) { vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .practice-page .practice-canvas line { stroke-linecap: round; }
 .practice-page .practice-toolbar select { text-overflow: ellipsis; }
 @media (max-width: 640px) {
   .practice-page select, .practice-page .practice-entry input { min-height: 44px; font-size: 16px; }
+  .practice-page { gap: 12px; }
+  .practice-page .page-sub, .practice-boundary { font-size: 13px; line-height: 1.5; }
+  .practice-page .practice-toolbar { gap: 8px; }
+  .practice-page .practice-toolbar .seg-group { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .practice-toolbar .seg-group button { padding-inline: 2px; min-height: 40px; font-size: 13px; }
+  .practice-page .bank-known-views .mini-view { height: 94px; }
+  .practice-page .practice-tools { padding: 10px 10px 4px; gap: 5px 7px; }
+  .practice-page .practice-tools .check-row { font-size: 12px; gap: 4px; }
+  .practice-page .practice-tools button { min-height: 40px; padding-inline: 9px; }
+  .practice-page .practice-tools select { padding-inline: 5px; }
+  .practice-readout { font-size: 12px; }
+}
+@media (max-width: 339px) {
+  .practice-page .practice-toolbar .seg-group { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }

@@ -13,6 +13,15 @@ const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok }); con
 
 const browser = await puppeteer.launch({ executablePath: EDGE, headless: 'new', args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage();
+await page.setViewport({ width: 1366, height: 840 });
+// Count WebGL calls from the test context only. Production exports no render hooks.
+await page.evaluateOnNewDocument(() => {
+  const clear = WebGL2RenderingContext.prototype.clear;
+  WebGL2RenderingContext.prototype.clear = function (...args) {
+    this.canvas.dataset.clears = String(Number(this.canvas.dataset.clears || 0) + 1);
+    return clear.apply(this, args);
+  };
+});
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error' && !/404|ERR_FAILED/.test(m.text())) errors.push(m.text()); });
 page.on('pageerror', (e) => errors.push(String(e)));
@@ -41,13 +50,31 @@ await page.goto(`${BASE}/`, { waitUntil: 'networkidle0', timeout: 60000 });
 await sleep(800);
 const cold = await snap();
 log('首页冷加载', `FCP ${cold.fcp}ms / DOMContentLoaded ${cold.domContentLoaded}ms / load ${cold.load}ms / 请求 ${cold.requests} / JS ${cold.js.length} 个 ${cold.jsBytes} KB / 全部 ${cold.totalBytes} KB`);
-const routeChunksCold = cold.js.map((x) => x.f).filter((f) => /ModelViewer|SolverPage|RecognizePage|PracticePage|RecordsPage|HelpPage/.test(f));
-check('首屏不加载三维/其他页面分块（按需加载生效）', routeChunksCold.length === 0, routeChunksCold.join(',') || '(仅共享分块+空闲预热的工作台分块)');
+const routeChunksCold = cold.js.map(x => x.f).filter(f => /ProblemsPage|SolverPage|RecognizePage|PracticePage|RecordsPage|HelpPage|AiSettingsPage/.test(f));
+const viewerFiles = snap => snap.js.map(x => x.f).filter(f => /^ModelViewer-/.test(f));
+const clears = selector => page.$eval(selector + ' canvas', c => Number(c.dataset.clears || 0));
+const firstViewer = viewerFiles(cold);
+check('首屏仅使用一个真实三维渲染器，未加载其他业务页（工作台可预热）',
+  routeChunksCold.length === 0 && firstViewer.length === 1 && await clears('.hero-stage') > 0 &&
+  await page.$('.visual-model canvas') === null, firstViewer.concat(routeChunksCold).join(','));
 const prefetched = cold.js.map((x) => x.f).filter((f) => /WorkbenchPage/.test(f));
 log('空闲预热', prefetched.length ? `${prefetched.join(',')} 在首屏空闲后被预取（核心学习页弱网韧性）` : '(本次未触发空闲预热)');
 log('首页 JS 分块清单', cold.js.map((x) => `${x.f}:${Math.round((x.t || x.t === 0 ? x.t : 0) / 1024)}KB`).join(', '));
 
-// ---------- 2) SPA 内进入工作台：路由/三维分块按需请求 ----------
+await page.$eval('.visual-model', el => el.scrollIntoView({ behavior: 'instant', block: 'center' }));
+await page.waitForSelector('.visual-model canvas');
+await sleep(500);
+const paused = await clears('.hero-stage'), active = await clears('.visual-model');
+await sleep(600);
+const still = await clears('.hero-stage'), rendering = await clears('.visual-model');
+await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+await sleep(600);
+const resumed = await clears('.hero-stage');
+check('离屏暂停渲染，滚回原位后恢复同一个模型',
+  paused === still && rendering > active && resumed > still,
+  JSON.stringify({ paused, still, resumed, active, rendering }));
+
+// ---------- 2) SPA 内进入工作台：复用首页交互模型所用分块 ----------
 await page.evaluate(() => {
   const a = [...document.querySelectorAll('.main-nav a')].find((x) => x.textContent.includes('工作台'));
   a.click();
@@ -61,7 +88,9 @@ await sleep(800);
 const afterNav = await snap();
 const added = afterNav.js.filter((x) => !cold.js.some((y) => y.f === x.f)).map((x) => `${x.f}(${Math.round(x.t / 1024)}KB)`);
 log('进入工作台后新增分块', added.join(', ') || '(无新增)');
-check('三维引擎分块仅在进入工作台时请求', added.some((s) => s.startsWith('ModelViewer')), added.join(','));
+check('进入工作台复用同一三维分块且真实渲染', firstViewer.length === 1 &&
+  viewerFiles(afterNav).length === 1 && viewerFiles(afterNav)[0] === firstViewer[0] &&
+  await clears('.viewer-card') > 0, viewerFiles(afterNav).join(','));
 
 // ---------- 3) 几何结果缓存：切题命中统计（生产构建） ----------
 const ids = await page.evaluate(() => [...document.querySelectorAll('.wb-quick-select option')].map((o) => o.value).slice(0, 4));
@@ -118,7 +147,7 @@ await page.evaluate(() => {
   const set = (label, v) => {
     const el = [...document.querySelectorAll('.solver-dims label')].find((l) => l.textContent.includes(label));
     const input = el.querySelector('input');
-    input.value = String(v);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, String(v));
     input.dispatchEvent(new Event('input', { bubbles: true }));
   };
   set('毫秒上限', 30000);

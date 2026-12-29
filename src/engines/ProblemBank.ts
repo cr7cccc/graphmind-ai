@@ -12,7 +12,7 @@ import { extractView, type ViewGraphic } from '../core/exercise';
 import { buildDraftPlan, type DraftPlan } from '../core/draftplan';
 import { buildBundle } from './GeometryEngine';
 import { ALL_MODEL_LIBRARY } from '../core/library';
-import { geoSignature, solveThirdView, type SolverOutcome } from './ThirdViewSolver';
+import { geoSignature, solveThirdView, type SolverInput, type SolverOutcome } from './ThirdViewSolver';
 
 export type Tier = '基础' | '进阶' | '挑战';
 
@@ -50,7 +50,7 @@ export const BANK: BankProblem[] = [
     knownViews: ['front', 'top'], targetView: 'left',
     specId: 'cell-cuboid', params: { L: 60, W: 40, H: 30 },
     dims: 'L60 × W40 × H30 mm',
-    solution: '长方体六个面均为矩形且全部可见。左视图宽=俯视图宽40（宽相等），高=主视图高30（高平齐），故为40×30矩形，无虚线。先画基准再画轮廓即可。',
+    solution: '从左侧看，背面的棱线与可见轮廓重合。左视图宽=俯视图宽40（宽相等），高=主视图高30（高平齐），故为40×30矩形，无虚线。先画基准再画轮廓即可。',
     tags: ['长方体', '入门', '三等关系'],
   },
   {
@@ -77,7 +77,7 @@ export const BANK: BankProblem[] = [
     knownViews: ['front', 'top'], targetView: 'left',
     specId: 'cell-corner', params: { L: 60, W: 40, H: 30, cw: 20, cd: 20 },
     dims: 'L60 × W40 × H30，切角20×20 mm',
-    solution: '切角沿高度贯通，三个方向都敞开，因此所有棱边可见、三视图均无虚线。左视图外轮廓因切角出现可见缺口（宽40−20=20段），与GM-03的虚线情形对照理解“敞开=可见”。',
+    solution: '切角沿高度贯通，俯视图呈 L 形。左侧实体挡住了切口，左视图外轮廓仍是 40 × 30 mm 的矩形。把俯视图中的切角位置转到左视图，在距边 20 mm 处画一条贯穿全高的竖直虚线。',
     tags: ['切角', '可见性', '对照'],
   },
   {
@@ -86,7 +86,7 @@ export const BANK: BankProblem[] = [
     knownViews: ['front', 'top'], targetView: 'left',
     specId: 'cell-double', params: { L: 60, W: 40, H: 60, h2: 40, h3: 20 },
     dims: 'L60 × W40 × H60，台阶高40/20 mm',
-    solution: '三级高度60/40/20。左视图外轮廓40×60；二、三级顶面z=40与z=20均被一级遮挡，积聚为两条水平虚线。用45°转向线把俯视图宽度 transferring 到左视图可核对虚线贯穿范围。',
+    solution: '三级高度60/40/20。左视图外轮廓40×60；二、三级顶面z=40与z=20均被一级遮挡，积聚为两条水平虚线。用45°转向线将俯视图的宽度传递到左视图，可核对虚线贯穿范围。',
     tags: ['双阶梯', '多隐藏线', '45度'],
   },
   {
@@ -104,7 +104,7 @@ export const BANK: BankProblem[] = [
     knownViews: ['front', 'top'], targetView: 'left',
     specId: 'cell-double-notch', params: { L: 60, W: 40, H: 40, nw: 20, nd: 20, nw2: 20, nd2: 20 },
     dims: 'L60 × W40 × H40，两缺口各20×20 mm',
-    solution: '右上与左下两个贯通缺口使主视图呈Z形。左视图外轮廓40×40；上缺口底z=20与下缺口顶z=20重合为一条水平虚线（两切口同深时重合），注意不要画成两条。',
+    solution: '右上缺口底面和左下缺口顶面都在距底面 20 mm 处。从左侧能看到左下缺口的棱边。两条投影重合时可见线优先，因此在 40 × 40 mm 的轮廓内只画一条水平实线。',
     tags: ['多层切割', 'Z形', '重合线'],
   },
   {
@@ -118,12 +118,12 @@ export const BANK: BankProblem[] = [
   },
   {
     id: 'GM-09', name: '不对称双缺口挑战', tier: '挑战', difficulty: 3,
-    knowledge: ['复杂轴对齐缺口', '非对称切割', '虚线分层'],
+    knowledge: ['复杂轴对齐缺口', '非对称切割', '重合线判断'],
     knownViews: ['front', 'top'], targetView: 'left',
     specId: 'cell-double-notch', params: { L: 80, W: 40, H: 50, nw: 30, nd: 20, nw2: 20, nd2: 30 },
     dims: 'L80 × W40 × H50，缺口30×20 与 20×30 mm',
-    solution: '两缺口深度不同（20与30），左视图出现两条不同高度的水平虚线z=30与z=20，不再重合。先由主视图量取两缺口底/顶高度，再按高平齐落到左视图，避免误画成一条。',
-    tags: ['复杂缺口', '非对称', '分层虚线'],
+    solution: '缺口深度不同，投影却可以重合。右上缺口底面的高度是 50 − 20 = 30 mm，左下缺口顶面也在 30 mm 高处。左侧棱边可见，在距底面 30 mm 处画一条水平实线。',
+    tags: ['复杂缺口', '非对称', '重合线'],
   },
   {
     id: 'GM-10', name: '封闭内腔隐藏线判断', tier: '挑战', difficulty: 3,
@@ -141,7 +141,7 @@ export const BANK: BankProblem[] = [
     knownViews: ['front', 'left'], targetView: 'top',
     specId: 'cell-cuboid', params: { L: 60, W: 50, H: 30 },
     dims: 'L60 × W50 × H30 mm（已知视图未给虚线）',
-    solution: '已知主/左视图仅外轮廓（虚线缺失）时，长方体与带方孔底板等都满足轮廓约束——两视图不足以唯一确定立体。补充虚线（或注明“无内腔/无孔”）后候选唯一。本题演示多解提示与约束缩小，不猜测唯一答案。',
+    solution: '主视图和左视图只给出外轮廓，无法排除孔或内腔。本题的示例取实心长方体，俯视图是 60 × 50 mm 的矩形。其他形体也可能通过重投影验证。补充虚线或结构约束可以缩小范围，再检查是否仍有多解。',
     tags: ['多解', '信息量', '约束'],
     silhouetteOnly: true,
   },
@@ -151,7 +151,7 @@ export const BANK: BankProblem[] = [
     knownViews: ['front'], targetView: 'left',
     specId: 'cell-notch', params: { L: 70, W: 40, H: 40, nw: 20, nd: 20 },
     dims: '仅主视图（宽度与俯视图缺失）',
-    solution: '只有一个视图时宽度方向完全自由：任何W都满足主视图。系统应提示“信息不足”而非给出唯一左视图。补充俯视图或宽度尺寸后方可求解。本题训练识别欠约束输入。',
+    solution: '只凭主视图无法确定宽度，也无法确定缺口是否贯通。自测示例另取宽度 40 mm，假定右上缺口沿宽度贯通。左侧实体遮挡缺口底面，在距底面 20 mm 处画水平虚线。这是一个示例，单张主视图没有唯一解。',
     tags: ['信息不足', '欠约束', '诚实'],
     insufficient: true,
   },
@@ -160,17 +160,17 @@ export const BANK: BankProblem[] = [
     knowledge: ['积聚性', '长对正', '孔壁虚线', '对称中心线'],
     knownViews: ['top', 'left'], targetView: 'front',
     specId: 'cell-holeplate', params: { L: 70, W: 40, H: 20, hw: 20 },
-    dims: 'L70 × W40 × 板厚20，中心方孔 20×20（贯通）',
-    solution: '俯视图给出长度方向孔壁位置（x=20 与 x=40 两条竖边），左视图给出板厚范围（高 20）。主视图外轮廓为 70×20 矩形；方孔在前后方向贯通，从前方看被前壁遮挡，故两条孔壁画竖直虚线（x=20、x=40）；孔的对称面在 x=30，按 GB 画细点画线。训练点：俯视“长对正”取长度、左视“高平齐”取高度、孔的积聚与可见性判断。',
+    dims: 'L70 × W40 × 板厚20，方孔20×20 mm（贯通）',
+    solution: '俯视图中孔壁位于 x = 20 和 40 mm，孔中心在 x = 30 mm，偏离底板中心 5 mm。方孔沿板厚方向贯通。从前方看，孔壁被遮挡。在 70 × 20 mm 矩形内画两条竖直虚线，再沿孔的对称面画细点画线。',
     tags: ['主视图', '孔', '积聚性'],
   },
   {
     id: 'GM-14', name: '封闭内腔补主视图', tier: '挑战', difficulty: 3,
     knowledge: ['封闭内腔', '三向尺寸对应', '虚线矩形', '主视图方向'],
     knownViews: ['top', 'left'], targetView: 'front',
-    specId: 'cell-cavity', params: { L: 70, W: 50, H: 50, cw: 30, cd: 20, ch: 20 },
-    dims: 'L70 × W50 × H50，内部封闭腔 30×20×20',
-    solution: '外轮廓三视图同为矩形，内腔完全不可见：俯视图与左视图各出现一个虚线矩形，主视图同样要画一个虚线矩形（长 = 腔长 30、高 = 腔高 20，位置由俯视图的 x 范围与左视图的 z 范围共同确定）。注意腔体不贯通，因此不能画成两条分离的直线，必须闭合成矩形；训练点在“看不见的空腔仍是形体的一部分”和主/俯/左三向尺寸互相约束。',
+    specId: 'cell-cavity', params: { L: 70, W: 50, H: 50, cw: 20, cd: 20, ch: 20 },
+    dims: 'L70 × W50 × H50，内部封闭腔 20×20×20 mm',
+    solution: '主视图外轮廓是 70 × 50 mm 的矩形。从俯视图取腔长范围 x = 20 至 40 mm，从左视图取腔高范围 z = 10 至 30 mm。内腔完全被遮挡，用虚线画出 20 × 20 mm 的闭合矩形，四条边都要保留。',
     tags: ['主视图', '内腔', '虚实判断'],
   },
 ];
@@ -196,15 +196,29 @@ function scaleAxis(g: ViewGraphic, axis: 'x' | 'y', k: number): ViewGraphic {
     ...g,
     w: axis === 'x' ? g.w * k : g.w,
     h: axis === 'y' ? g.h * k : g.h,
-    strokes: g.strokes.map((s) => ({ ...s, points: s.points.map((p) => ({ x: axis === 'x' ? p.x * k : p.x, y: axis === 'y' ? p.y * k : p.y })) })),
+    strokes: g.strokes.map((s) => ({ ...s, source3D: undefined, points: s.points.map((p) => ({ x: axis === 'x' ? p.x * k : p.x, y: axis === 'y' ? p.y * k : p.y })) })),
   };
 }
 function mirrorX(g: ViewGraphic): ViewGraphic {
-  return { ...g, strokes: g.strokes.map((s) => ({ ...s, points: s.points.map((p) => ({ x: g.w - p.x, y: p.y })) })) };
+  return { ...g, strokes: g.strokes.map((s) => ({ ...s, source3D: undefined, points: s.points.map((p) => ({ x: g.w - p.x, y: p.y })) })) };
 }
 
-/** 加载题目：全部派生数据实时计算（模型/答案/动画/错误/求解） */
-export function loadProblem(p: BankProblem): LoadedProblem {
+/** A closed stroke can encode a complete outer boundary or a hidden cavity.
+ * Remove only the closing edge. For open polylines remove the final segment. */
+function omitEdge(g: ViewGraphic, victim: ViewGraphic['strokes'][number]): ViewGraphic {
+  const strokes = g.strokes.flatMap(s => {
+    if (s !== victim) return [s];
+    if (s.closed) return [{ ...s, closed: false }];
+    if (s.points.length <= 2) return [];
+    return [{ ...s, points: s.points.slice(0, -1), source3D: s.source3D?.slice(0, -1) }];
+  });
+  return { ...g, strokes };
+}
+
+/** 题图与自测先显示。页面可把同一份输入交给后台求解，避免阻塞切题。 */
+export type PreparedProblem = Omit<LoadedProblem, 'solver'> & { solverInput: SolverInput };
+
+export function prepareProblem(p: BankProblem): PreparedProblem {
   const spec = ALL_MODEL_LIBRARY.find((s) => s.id === p.specId)!;
   const drawing = buildBundle(spec, p.params).drawing;
   const answer = extractView(drawing, p.targetView);
@@ -222,29 +236,32 @@ export function loadProblem(p: BankProblem): LoadedProblem {
     return {
       id: `e8${skip}`,
       label: '漏画一条隐藏线',
-      description: `只漏掉其中一条被遮挡棱边（${victim.label}），其余虚线仍在——最常见的“看漏一侧”错误。`,
-      graphic: { ...answer, strokes: answer.strokes.filter((s) => s.id !== victim.id) },
+      description: '漏掉一条被遮挡的棱边。按已知视图逐边核对，检查隐藏轮廓是否完整。',
+      graphic: omitEdge(answer, victim),
     };
   };
   const shiftOneInternal = (skip: number): TypicalError | null => {
     const inner = answer.strokes.filter((s) => s.type === 'visible' && !s.closed);
     if (inner.length === 0) return null;
     const victim = inner[skip % inner.length];
-    const step = Math.max(5, Math.round(answer.w / 6));
+    const axis = victim.points.every(q => q.y === victim.points[0].y) ? 'y' : 'x';
+    const span = axis === 'y' ? answer.h : answer.w;
+    const step = Math.max(5, Math.round(span / 6));
+    const offset = [step, -step].find(d => victim.points.every(q => q[axis] + d > 0 && q[axis] + d < span));
+    if (offset === undefined) return null;
     return {
       id: `e9${skip}`,
-      label: '内部棱边位置错一档',
-      description: '把一条内部棱边沿宽度/长度方向平移到相邻特征位置：轮廓仍正确，但棱边所属台阶/槽位置错了。',
+      label: '内部棱边位置偏移',
+      description: `轮廓正确，但内部棱边沿${axis === 'y' ? '竖直' : '水平'}方向偏移了 ${step} mm。请对照已知视图重新定位。`,
       graphic: {
         ...answer,
-        strokes: answer.strokes.map((s) =>
-          s.id === victim.id
-            ? { ...s, points: s.points.map((q) => ({ x: q.x + step, y: q.y })) }
-            : s,
-        ),
+        strokes: answer.strokes.map(s => s !== victim ? s : {
+          ...s, source3D: undefined, points: s.points.map(q => ({ ...q, [axis]: q[axis] + offset })),
+        }),
       },
     };
   };
+  const outline = answer.strokes.find(s => s.type === 'visible' && s.closed && s.points.length >= 3);
   const poolAll: (TypicalError | null)[] = [
     { id: 'e1', label: '漏画隐藏线', description: '把被遮挡的棱边整体省略，违反“不可见轮廓画虚线”。', graphic: stripHidden(answer) },
     ...[0, 1, 2].map(dropOneHidden),
@@ -252,7 +269,7 @@ export function loadProblem(p: BankProblem): LoadedProblem {
     { id: 'e3', label: '宽相等/高平齐错误', description: '目标视图一个方向尺寸未按三等关系传递（放大1.2倍）。', graphic: scaleAxis(answer, p.targetView === 'front' ? 'y' : 'x', 1.2) },
     { id: 'e4', label: '另一方向尺寸错误', description: '目标视图另一方向尺寸放大1.2倍，违反三等关系。', graphic: scaleAxis(answer, p.targetView === 'front' ? 'x' : 'y', 1.2) },
     { id: 'e5', label: '左右镜像', description: '把缺口/台阶方向画反（镜像），与已知视图矛盾。', graphic: mirrorX(answer) },
-    { id: 'e6', label: '遗漏轮廓线', description: '少画一条可见轮廓线，轮廓不封闭/不完整。', graphic: { ...answer, strokes: answer.strokes.slice(1) } },
+    outline ? { id: 'e6', label: '遗漏轮廓线', description: '少画一条可见轮廓线，导致外轮廓不闭合。', graphic: omitEdge(answer, outline) } : null,
     { id: 'e7', label: '多画线', description: '凭空添加一条不存在的对角线，与几何投影矛盾。', graphic: { ...answer, strokes: [...answer.strokes, { id: 999, view: p.targetView, type: 'visible' as const, closed: false, label: '多余线', points: [{ x: 0, y: 0 }, { x: answer.w, y: answer.h }] }] } },
     ...[0, 1].map(shiftOneInternal),
   ];
@@ -274,28 +291,31 @@ export function loadProblem(p: BankProblem): LoadedProblem {
     if (errors.length === 3) break;
   }
 
-  //  quiz：正确 + 3 个真实派生错误（确定性洗牌）
+  // 稳定洗牌后再按阅读顺序编号，避免答案字母泄露正确项。
   const quizPool = [
-    { key: 'A', graphic: answer, correct: true, label: '标准投影' },
-    { key: 'B', graphic: errors[0].graphic, correct: false, label: errors[0].label },
-    { key: 'C', graphic: errors[1].graphic, correct: false, label: errors[1].label },
-    { key: 'D', graphic: errors[2].graphic, correct: false, label: errors[2].label },
+    { graphic: answer, correct: true, label: '标准投影' },
+    ...errors.map(({ graphic, label }) => ({ graphic, correct: false, label })),
   ];
-  const seed = p.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
-  const quiz = quizPool.slice().sort((a, b) => ((a.key.charCodeAt(0) * 31 + seed) % 7) - ((b.key.charCodeAt(0) * 31 + seed) % 7));
+  let seed = [...p.id].reduce((a, c) => Math.imul(a, 31) + c.charCodeAt(0), 11);
+  for (let i = quizPool.length - 1; i > 0; i--) {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    const j = seed % (i + 1);
+    [quizPool[i], quizPool[j]] = [quizPool[j], quizPool[i]];
+  }
+  const quiz = quizPool.map((option, i) => ({ ...option, key: 'ABCD'[i] }));
 
-  let solver: SolverOutcome | null = null;
+  let solverInput: SolverInput;
   if (p.insufficient) {
-    solver = solveThirdView({
+    solverInput = {
       combo: 'front-top',
       views: { front: { graphic: extractView(drawing, 'front'), mm: true } },
-    });
+    };
   } else {
     const [a, b] = p.knownViews;
     const combo = a === 'front' && b === 'top' ? 'front-top' : a === 'front' && b === 'left' ? 'front-left' : 'top-left';
     const ga = extractView(drawing, a);
     const gb = extractView(drawing, b);
-    solver = solveThirdView({
+    solverInput = {
       combo,
       views: {
         [a]: { graphic: p.silhouetteOnly ? stripHidden(ga) : ga, mm: true },
@@ -303,22 +323,35 @@ export function loadProblem(p: BankProblem): LoadedProblem {
       },
       silhouetteOnly: p.silhouetteOnly,
       constraints: { allowCurved: false },
-    });
+    };
   }
 
-  return { problem: p, drawing, answer, plan, errors, quiz, solver };
+  return { problem: p, drawing, answer, plan, errors, quiz, solverInput };
+}
+
+export function loadProblem(p: BankProblem): LoadedProblem {
+  const { solverInput, ...prepared } = prepareProblem(p);
+  return { ...prepared, solver: solveThirdView(solverInput) };
 }
 
 export function filterBank(opts: { tier?: Tier | null; query?: string }): BankProblem[] {
-  const q = (opts.query ?? '').trim().toLowerCase();
+  const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, '').replace(/gm-/g, 'gm')
+    .replace(/[×*]/g, 'x').replace(/[lwh](?=\d)/g, '');
+  const q = normalize(opts.query ?? '');
   return BANK.filter((p) => {
     if (opts.tier && p.tier !== opts.tier) return false;
     if (!q) return true;
-    return [p.id, p.name, p.dims, ...p.knowledge, ...p.tags].join(' ').toLowerCase().includes(q);
+    const { L, W, H } = p.params;
+    const size = p.insufficient ? '' : [L, W, H].join('x');
+    return [p.id, p.name, p.dims, size, ...p.knowledge, ...p.tags].some(s => normalize(s).includes(q));
   });
 }
 
+export function pickBankProblem(list: BankProblem[], excludeId?: string): BankProblem | null {
+  const pool = list.length > 1 ? list.filter(p => p.id !== excludeId) : list;
+  return pool[Math.floor(Math.random() * pool.length)] ?? null;
+}
+
 export function randomBank(excludeId?: string): BankProblem {
-  const pool = BANK.filter((p) => p.id !== excludeId);
-  return pool[Math.floor(Math.random() * pool.length)];
+  return pickBankProblem(BANK, excludeId)!;
 }

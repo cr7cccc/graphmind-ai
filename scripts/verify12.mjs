@@ -61,6 +61,12 @@ const dark = await page.evaluate(() => {
 const rDark = ratio(parse(dark.fg), parse(dark.bg));
 check('深色正文对比度≥4.5', rDark >= 4.5, rDark.toFixed(2));
 await page.goto('http://127.0.0.1:5173/workbench', { waitUntil: 'networkidle0' });
+// Close the first-visit modal before exercising workbench shortcuts. Escape
+// dismisses this visit without marking the introduction as completed.
+if (await page.$('.onboard-panel')) {
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.onboard-panel', { hidden: true });
+}
 await page.waitForSelector('.lt-visible', { timeout: 20000 });
 await page.evaluate(() => { const sel = document.querySelector('.wb-quick-select select'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(sel, 'cell-notch'); sel.dispatchEvent(new Event('change', { bubbles: true })); });
 await page.waitForSelector('.lt-hidden', { timeout: 20000 });

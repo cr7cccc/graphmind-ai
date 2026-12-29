@@ -487,7 +487,7 @@ function main() {
   out(`  小计：独立重投影复核 通过 ${s1.sound} / 未通过 ${s1.unsound}；含真解 ${s1.recall}/${s1.total}`);
   out('');
 
-  out(`## ⑤ 判题器稳健性（12 题 × 6 种规范作答 + 4 类必判错变形）`);
+  out(`## ⑤ 判题器稳健性（${BANK.length} 题 × 6 种规范作答 + 4 类必判错变形）`);
   const j = auditJudge();
   out(`- 规范作答被误判：${j.errs.filter((e) => /被扣为|> 100/.test(e)).length} 条`);
   out(`- 必判错变形未被判出：${j.errs.filter((e) => /未被判出/.test(e)).length} 条`);

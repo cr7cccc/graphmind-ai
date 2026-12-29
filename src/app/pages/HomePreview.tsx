@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ALL_MODEL_LIBRARY } from '../../core/library';
 import { extractView } from '../../core/exercise';
 import { buildBundle } from '../../engines/GeometryEngine';
@@ -12,6 +12,16 @@ type Kind = keyof typeof cases;
 
 export default function HomePreview({ kind }: { kind: Kind }) {
   const [plane, setPlane] = useState(0);
+  const stage = useRef<HTMLDivElement>(null);
+  const [nearby, setNearby] = useState(() => kind !== 'model' || !('IntersectionObserver' in window));
+  useEffect(() => {
+    if (nearby || !stage.current) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setNearby(true);
+    }, { rootMargin: '180px' });
+    observer.observe(stage.current);
+    return () => observer.disconnect();
+  }, [nearby]);
   const problem = BANK[cases[kind]];
   const bundle = useMemo(() => buildBundle(ALL_MODEL_LIBRARY.find((spec) => spec.id === problem.specId)!, problem.params), [problem]);
   const views = useMemo(() => planes.map(([id]) => extractView(bundle.drawing, id)), [bundle]);
@@ -34,8 +44,8 @@ export default function HomePreview({ kind }: { kind: Kind }) {
   }
   const indices = kind === 'solver' ? [0, 1, 2] : kind === 'recognize' ? [1] : kind === 'draft' ? [0, 2] : kind === 'tutor' ? [1, 2] : [2];
   return (
-    <div className={`story-visual visual-${kind}`}>
-      {kind === 'model' ? model : indices.map((i) => (
+    <div ref={stage} className={`story-visual visual-${kind}`}>
+      {kind === 'model' ? nearby && model : indices.map((i) => (
         <figure key={i}><MiniView graphic={views[i]} title={planes[i][1]} /><figcaption>{planes[i][1]}</figcaption></figure>
       ))}
     </div>

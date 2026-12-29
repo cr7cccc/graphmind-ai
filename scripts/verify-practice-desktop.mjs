@@ -12,6 +12,8 @@ const origin = 'graphmind://app';
 const storageSnapshot = page => page.evaluate(() =>
   ['gm-draw-history', 'gm-draw-progress'].map(key => localStorage.getItem(key)));
 const version = async exe => JSON.parse(await readFile(path.join(path.dirname(exe), 'resources/app/package.json'), 'utf8')).version;
+const previousVersion = previous && await version(previous);
+const legacy = /^1\.0\.[0-7]$/.test(previousVersion ?? '');
 const { withDesktop, configure, requests, holdNextRequest, close, endpoint } = await createDesktopTest();
 
 async function saveOldDrawing(page) {
@@ -31,14 +33,20 @@ async function saveOldDrawing(page) {
   const [row] = JSON.parse(saved[0]);
   assert.equal(row.problemId, 'GM-03');
   assert.equal(row.segments.length, 1);
-  assert.equal(row.assistance, undefined);
+  assert.equal(row.assistance, legacy ? undefined : 'independent');
   assert.equal(JSON.parse(saved[1])[row.problemId], row.score);
   return saved;
 }
 
 async function checkAdvice(page) {
   const { partial, missing } = examples();
-  const ask = () => press(page, 'AI 给出纠错建议');
+  const ask = async () => {
+    const count = requests.length;
+    // A fresh question may still be verifying its candidate set in the worker.
+    await page.waitForSelector('.practice-evaluation .ai-analysis button:not(:disabled)');
+    assert.equal(requests.length, count, 'grading must not trigger an AI request');
+    await press(page, 'AI 给出纠错建议');
+  };
   const read = i => {
     const { body, path } = requests[i];
     assert.equal(path, '/v1/chat/completions');
@@ -98,7 +106,7 @@ async function checkAdvice(page) {
 }
 
 try {
-  console.log('Packaged versions', previous ? await version(previous) : '(fresh)', '->', await version(runtime));
+  console.log('Packaged versions', previousVersion ?? '(fresh)', '->', await version(runtime));
   let old;
   let saved;
   if (previous) await withDesktop(previous, async page => { old = await saveOldDrawing(page); });
@@ -109,14 +117,14 @@ try {
       await page.goto(origin + '/practice');
       await page.waitForSelector('.practice-canvas');
       await press(page, '错题记录');
-      assert.match(await page.$eval('.practice-history', el => el.innerText), /旧记录 · 辅助情况未知/);
+      assert.match(await page.$eval('.practice-history', el => el.innerText), legacy ? /旧记录 · 辅助情况未知/ : /独立完成/);
       await press(page, '回顾重画');
       const actual = await page.$eval('.practice-canvas line', line =>
         [line.x1, line.y1, line.x2, line.y2].map(v => v.baseVal.value));
       const [{a, b}] = JSON.parse(old[0])[0].segments;
       assert.deepEqual(actual, [a.x, a.y, b.x, b.y]);
       assert.deepEqual(await storageSnapshot(page), old);
-      console.log('PASS previous version history and best score unchanged, unknown assistance, exact restored endpoints');
+      console.log('PASS previous history and best score unchanged, exact restored endpoints, assistance:', legacy ? 'unknown' : 'independent');
     } else await configure(page);
     await verifyPractice(page, origin);
     saved = await storageSnapshot(page);

@@ -5,16 +5,17 @@
  * 反馈颜色/线型区分并与三维模型对应部位联动。四模式：自主练习/分步提示/答案对照/错题记录。
  * 进度与错题仅存本机 localStorage，不跨设备同步。
  */
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BANK, loadProblem } from '../../engines/ProblemBank';
+import { BANK } from '../../engines/ProblemBank';
+import { useBankProblem } from '../useBankProblem';
 import type { JudgeItem } from '../../engines/PracticeJudge';
 import type { RawSeg } from '../../core/normalize2d';
 import type { Point2 } from '../../core/types';
 import { storage, type DrawAssistance, type DrawSave } from '../../engines/StorageService';
 import { MiniView } from '../components/MiniView';
 import { AiAnalysis } from '../components/AiAnalysis';
-import { extractView } from '../../core/exercise';
+import { KnownViews, VIEW_NAME } from '../components/KnownViews';
 import { linkedEdge, matchedReference, practiceAdvice, practiceReferences, referenceModel, submitPractice, type PracticeSubmission } from '../practiceFeedback';
 import { PracticeHistory } from '../components/PracticeHistory';
 import { CoordinateEntry } from '../components/CoordinateEntry';
@@ -70,6 +71,7 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
   const [redoStack, setRedoStack] = useState<RawSeg[][]>([]);
   const [draft, setDraft] = useState<{ a: Point2; b: Point2 } | null>(null);
   const [submission, setSubmission] = useState<PracticeSubmission | null>(null);
+  const [pending, setPending] = useState<{ segments: RawSeg[]; assistance: DrawAssistance } | null>(null);
   const [hintIdx, setHintIdx] = useState(0);
   const [showAnswer, setShowAnswer] = useState(false);
   const [marked, setMarked] = useState<JudgeItem | null>(null);
@@ -85,19 +87,13 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
   const draftRef = useRef<{ a: Point2; b: Point2 } | null>(null);
 
   const problem = BANK.find((p) => p.id === problemId)!;
-  const loaded = useMemo(() => loadProblem(problem), [problem]);
+  const loaded = useBankProblem(problem);
   const references = useMemo(() => practiceReferences(loaded), [loaded]);
   const reference = submission ? matchedReference(submission) : references[0] ?? null;
   const result = reference ? submission?.result : null;
   const bundle = useMemo(() => referenceModel(reference), [reference]);
   const highlight = useMemo(() => marked && reference && bundle ? linkedEdge(reference.graphic, marked) : null,
     [reference, bundle, marked]);
-  if (!references.length) {
-    return <div className="page practice-page">
-      <p className="tutor-err" role="alert">本题参考图不完整，请重新载入题目后重新提交判题。</p>
-      <button type="button" className="chip-btn" onClick={() => start(problemId)}>重新载入题目</button>
-    </div>;
-  }
   // extractView already includes the center-line extensions in the local mm
   // origin. Use a common paper extent and leave room for the outer stroke width.
   const W = Math.max(...references.map(r => r.graphic.w));
@@ -106,6 +102,7 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
   const paperH = (H + 4) / zoom;
 
   const invalidate = () => {
+    setPending(null);
     setSubmission(null);
     setSave(null);
     setMarked(null);
@@ -119,6 +116,7 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
     if (next === 'compare' && reference) setAssistance('answer');
     if (next === 'hint' && assistance === 'independent') setAssistance('hint');
     if (next === 'wrong') {
+      setPending(null);
       clearDraft();
       setMarked(null);
     }
@@ -176,6 +174,7 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
   };
 
   const onDown = (e: React.PointerEvent) => {
+    if (pending) setPending(null);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
@@ -252,8 +251,8 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
     invalidate();
   };
 
-  const submit = () => {
-    if (segs.length === 0 || (result && save === 'saved')) return;
+  const grade = (aid: DrawAssistance) => {
+    if (!loaded.solver || !references.length || segs.length === 0 || (result && save === 'saved')) return;
     const snapshot = submission && result ? submission : submitPractice(loaded, segs);
     setSubmission(snapshot);
     setMarked(null);
@@ -261,7 +260,7 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
     if (!matchedReference(snapshot)) return;
     let attempt = writes.current.get(segs);
     if (!attempt) {
-      attempt = { id: `d${Date.now()}-${Math.random().toString(36).slice(2)}`, assistance };
+      attempt = { id: `d${Date.now()}-${Math.random().toString(36).slice(2)}`, assistance: aid };
       writes.current.set(segs, attempt);
     }
     const status = storage.addDrawRecord({
@@ -272,6 +271,25 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
     setProgress(storage.getDrawProgress());
   };
 
+  // Never grade the provisional default projection while other answers are still
+  // being verified. The immutable line array identifies the submitted revision.
+  const submit = () => {
+    if (!loaded.solver) setPending({ segments: segs, assistance });
+    else grade(assistance);
+  };
+  useEffect(() => {
+    if (!pending || !loaded.solver) return;
+    setPending(null);
+    if (pending.segments === segs && !draftRef.current) grade(pending.assistance);
+  }, [pending, loaded.solver, segs]);
+
+  if (!references.length) {
+    return <div className="page practice-page">
+      <p className="tutor-err" role="alert">本题参考图不完整，请重新载入题目后重新提交判题。</p>
+      <button type="button" className="chip-btn" onClick={() => start(problemId)}>重新载入题目</button>
+    </div>;
+  }
+
   const locate = (item: JudgeItem) => {
     setMarked(item);
     setZoom(1);
@@ -280,8 +298,12 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
   return (
     <div className="page practice-page">
       <div className="page-head">
-        <h2>绘图练习 · 智能纠错</h2>
-        <p className="page-sub">根据已知视图补画缺失视图。提交后可查看评分依据，选择反馈线查看对应的三维棱边。练习记录仅保存在本机。</p>
+        <div>
+          <h2>绘图练习</h2>
+          <p className="page-sub">补画{VIEW_NAME[problem.targetView]} · {problem.dims}</p>
+          {problem.insufficient && <p className="practice-boundary">主视图不能确定宽度。本次按示例宽度 {problem.params.W} mm、贯通缺口练习。</p>}
+          {problem.silhouetteOnly && <p className="practice-boundary">仅给出外轮廓，存在多解。判分时会对照已验证的候选。</p>}
+        </div>
       </div>
 
       <div className="practice-toolbar">
@@ -300,18 +322,11 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
       {mode !== 'wrong' && (
         <div className="practice-body">
           <div className="practice-left">
-            <div className="bank-known-views">
-              {problem.knownViews.map((v) => (
-                <figure key={v}>
-                  <MiniView graphic={extractView(loaded.drawing, v)} title={v} />
-                  <figcaption>{v === 'front' ? '主视图' : v === 'top' ? '俯视图' : '左视图'}</figcaption>
-                </figure>
-              ))}
-            </div>
+            <KnownViews problem={problem} drawing={loaded.drawing} />
             <div className="practice-tools">
               <div className="seg-group" role="group" aria-label="工具">
-                <button className={`seg-btn${tool === 'line' ? ' on' : ''}`} type="button" onClick={() => setTool('line')}>直线</button>
-                <button className={`seg-btn${tool === 'erase' ? ' on' : ''}`} type="button" onClick={() => setTool('erase')}>橡皮</button>
+                <button className={`seg-btn${tool === 'line' ? ' on' : ''}`} aria-pressed={tool === 'line'} type="button" onClick={() => setTool('line')}>直线</button>
+                <button className={`seg-btn${tool === 'erase' ? ' on' : ''}`} aria-pressed={tool === 'erase'} type="button" onClick={() => setTool('erase')}>橡皮</button>
               </div>
               <select value={lineType} onChange={(e) => setLineType(e.target.value as RawSeg['type'])} aria-label="线型">
                 <option value="visible">粗实线</option>
@@ -327,12 +342,17 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
               <button className="chip-btn" type="button" aria-label="放大画布" onClick={() => setZoom((z) => Math.min(6, z * 1.25))}>＋</button>
               <button className="chip-btn" type="button" aria-label="缩小画布" onClick={() => setZoom((z) => Math.max(0.5, z / 1.25))}>−</button>
               <button className="chip-btn" type="button" onClick={() => setZoom(1)}>复位视图</button>
-              <button className="primary-btn small" type="button" onClick={submit} disabled={segs.length === 0 || !!draft}>提交判题</button>
+              <button className="primary-btn small" type="button" onClick={submit} disabled={segs.length === 0 || !!draft || !!pending}>提交判题</button>
               <CoordinateEntry type={lineType} width={W} height={H} add={seg => pushSegs([...segs, seg])} />
             </div>
+            {pending && <p className="panel-hint" role="status">正在验证候选，完成后自动判题。改图或换题会取消本次提交。</p>}
             {submission && !reference && <p role="alert" className="tutor-err">判分参考图不完整，请重新提交判题。</p>}
             {save === 'history-failed' && <p role="alert" className="tutor-err">本次评分有效，但记录未能保存到本机。请检查存储空间或权限后再次提交。</p>}
             {save === 'progress-failed' && <p role="alert" className="tutor-err">作答已保存，最高分未能保存。请检查本机存储后再次提交。</p>}
+            <div className="practice-readout">
+              <span>每格 {GRID} mm · {Math.round(zoom * 100)}%</span>
+              <span>{draft ? coordinates(draft) : `已画 ${segs.length} 段`}</span>
+            </div>
             <div className="practice-paper"><svg
               ref={svgRef}
               className="practice-canvas"
@@ -442,7 +462,7 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
   );
 }
 
-function coordinates({ a, b }: JudgeItem) {
+function coordinates({ a, b }: Pick<JudgeItem, 'a' | 'b'>) {
   const point = (p: Point2) => `(${+p.x.toFixed(2)}, ${+p.y.toFixed(2)})`;
   return `${point(a)} → ${point(b)} mm`;
 }

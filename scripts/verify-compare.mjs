@@ -11,6 +11,16 @@ const plot = 'svg.compare-plot';
 const legend = '.compare-panel button[data-kind="a"]';
 const picks = '.compare-panel select';
 
+async function clickVisible(button) {
+  // Focus changes can still be scrolling the page when a pointer action follows.
+  await button.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  assert.ok(await button.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  }), 'comparison control must be unobstructed for a physical click');
+  await button.click();
+}
+
 async function solve(page) {
   await page.locator('.solver-controls button.primary-btn').click();
   await page.waitForSelector('.solver-results .solve-banner');
@@ -97,23 +107,21 @@ export async function verifyComparison(page, url = 'http://127.0.0.1:5173/solver
     const [previous, next] = await page.$$('.compare-locate button');
     await next.focus();
     await page.keyboard.press('Enter');
-    assert.match(await page.$eval('.compare-locate', el => el.textContent), /1\/\d+.*mm/);
+    const firstLine = await page.$eval('.compare-locate span', el => el.textContent);
+    assert.match(firstLine, / 1\/\d+.*mm/);
+    const count = Number(firstLine.match(/ 1\/(\d+)/)[1]);
+    assert.ok(count > 1);
     assert.ok(await width() < normal, 'jump to a short arc');
     assert.equal((await page.$$(`${plot} line[data-kind=a][opacity="1"]`)).length, 1);
-    await previous.click();
-    assert.ok(!(await page.$eval('.compare-locate', el => el.textContent)).includes(' 1/'));
+    await clickVisible(previous);
+    await page.waitForFunction(n => document.querySelector('.compare-locate span')?.textContent.includes(` ${n}/${n}`),
+      { timeout: 3000 }, count);
     await page.focus(legend);
     await page.keyboard.press('Space');
     assert.equal(await page.$eval(legend, b => b.getAttribute('aria-pressed')), 'false');
     const zoom = async label => {
       const button = await page.waitForSelector(`.compare-panel button[aria-label="${label}对照图"]`);
-      // Keyboard navigation can leave this row behind the fixed navigation bar.
-      await button.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      assert.ok(await button.evaluate(el => {
-        const r = el.getBoundingClientRect();
-        return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
-      }), 'zoom control must be unobstructed for a physical click');
-      await button.click();
+      await clickVisible(button);
     };
     assert.equal(await width(), normal);
     await zoom('放大');

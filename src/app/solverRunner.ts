@@ -3,7 +3,7 @@
  * 优先在 Web Worker 中执行（重型搜索不阻塞主线程，取消即 terminate）；
  * 无 Worker、Worker 出错或结果不可结构化克隆时回退主线程同步求解（仍受预算约束），保证功能可用。
  *
- * Worker 为进程内单例并复用：首启动开销（经典脚本 + 自带引擎副本）只付一次，
+ * Worker 为进程内单例并复用：首启动开销只付一次，
  * 之后的求解立即开工。取消/出错时销毁实例，下一次求解再重建。
  */
 import { solveThirdView, type SolverInput, type SolverOutcome } from '../engines/ThirdViewSolver';
@@ -35,8 +35,12 @@ function getWorker(): Worker | null {
   if (worker) return worker;
   if (typeof Worker === 'undefined') return null;
   try {
-    const w = new Worker(new URL('./workers/solver.worker.ts', import.meta.url));
+    // 开发服务器直接提供 ES 模块，生产包继续使用兼容旧版 Safari 的 IIFE。
+    const w = import.meta.env?.DEV
+      ? new Worker(new URL('./workers/solver.worker.ts', import.meta.url), { type: 'module' })
+      : new Worker(new URL('./workers/solver.worker.ts', import.meta.url));
     w.onmessage = (e: MessageEvent) => {
+      if (w !== worker) return;
       const d = e.data as { id: number; progress?: number; done?: boolean; res?: SolverOutcome };
       const job = jobs.get(d.id);
       if (!job) return;
@@ -47,6 +51,7 @@ function getWorker(): Worker | null {
       }
     };
     w.onerror = () => {
+      if (w !== worker) return;
       // Worker 异常（构建产物缺失、脚本解析失败等）：当前任务改主线程重跑，后续同样回退
       const pending = [...jobs.entries()];
       jobs.clear();
@@ -68,6 +73,7 @@ function getWorker(): Worker | null {
 /** 主线程回退：让 spinner 先绘制一帧，再按预算同步求解 */
 function runSync(job: Job, input: SolverInput): void {
   window.setTimeout(() => {
+    if (job.cancelled) return;
     const res = solveThirdView({ ...input, onProgress: job.onProgress, shouldContinue: () => !job.cancelled });
     job.resolve(job.cancelled ? SOLVER_CANCELLED : res);
   }, 30);
@@ -79,7 +85,7 @@ export function runSolver(input: SolverInput, onProgress: (searched: number) => 
     onProgress,
     cancelled: false,
     resolve: () => {},
-    fallback: () => runSync(job, input),
+    fallback: () => { mode = 'main'; runSync(job, input); },
   };
   const promise = new Promise<SolverOutcome | typeof SOLVER_CANCELLED>((r) => {
     job.resolve = r;
@@ -96,6 +102,7 @@ export function runSolver(input: SolverInput, onProgress: (searched: number) => 
       },
       cancel: () => {
         job.cancelled = true;
+        job.resolve(SOLVER_CANCELLED);
       },
     };
   }
@@ -118,7 +125,12 @@ export function runSolver(input: SolverInput, onProgress: (searched: number) => 
     },
     cancel: () => {
       job.cancelled = true;
-      jobs.delete(id);
+      // 同步搜索占用 Worker 的事件循环。最后一个消费者离开时停止它，
+      // 不能让下一题排在已作废的搜索后面，也不能终止其他页面的任务。
+      if (jobs.delete(id) && !jobs.size && w === worker) {
+        w.terminate();
+        worker = null;
+      }
       job.resolve(SOLVER_CANCELLED);
     },
   };

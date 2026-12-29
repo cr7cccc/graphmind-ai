@@ -80,11 +80,23 @@ try {
 
     const broken = path.join(local, 'broken.png');
     await writeFile(broken, 'not an image');
+    await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
     await (await page.$('input[type=file]')).uploadFile(broken);
     await page.waitForFunction(() => document.querySelector('.rec-canvas')?.getAttribute('aria-label') === '上一张图纸');
     assert.equal(await page.$('.ai-analysis'), null);
     assert.equal(requests.length, 2);
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some(el => el.textContent === '继续使用上一张'));
+    const recovery = await page.evaluate(() => {
+      const el = [...document.querySelectorAll('button')].find(b => b.textContent === '继续使用上一张');
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { y: Math.round(r.top), hit: hit?.tagName, visible: el.contains(hit) &&
+        r.top >= document.querySelector('.topbar').getBoundingClientRect().bottom && r.bottom <= innerHeight };
+    });
+    console.log('Recovery control after failed replacement', JSON.stringify(recovery));
+    assert.ok(recovery.visible, 'the app must reveal the recovery button without a test scroll');
     await clickLabel(page, '继续使用上一张');
+    await page.waitForSelector('.rec-canvas[aria-disabled=false]');
     assert.equal(requests.length, 2);
     await clickLabel(page, 'AI 分析当前图片');
     await waitUntil(() => requests.length === 3);

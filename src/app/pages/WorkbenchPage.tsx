@@ -4,7 +4,7 @@
  * 数据流：store（统一几何源 bundle）→ ModelViewer / DrawingPanel / StepsBar 单向同步；
  * 播放控制经共享 DrawingView 实例下发；笔画联动经 onActive/onHover 回传 store 派生高亮。
  */
-import {lazy, Suspense,  useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AiAnalysis } from '../components/AiAnalysis';
 import { ALL_MODEL_LIBRARY, GENERAL_NOTES } from '../../core/library';
@@ -53,13 +53,37 @@ export function WorkbenchPage() {
   const [demoAuto, setDemoAuto] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
-  const [showOnboard, setShowOnboard] = useState(() => { try { return localStorage.getItem('gm-onboarded') !== '1'; } catch { return false; } });
   const [searchParams] = useSearchParams();
+  const isDemo = searchParams.get('demo') === '1';
+  const [showOnboard, setShowOnboard] = useState(() => {
+    try { return !isDemo && localStorage.getItem('gm-onboarded') !== '1'; } catch { return false; }
+  });
+  const guide = useRef<HTMLDialogElement>(null);
+  const modelList = useRef<HTMLDivElement>(null);
   const { hash, key, search } = useLocation();
   const navigate = useNavigate();
-  const section = workbenchSections.find(({ id }) => hash === '#' + id);
+  const sectionHash = hash || (isDemo ? '#draft' : '');
+  const section = workbenchSections.find(({ id }) => sectionHash === '#' + id);
   const mobilePane = section?.pane ?? '3d';
 
+  useLayoutEffect(() => {
+    const dialog = guide.current;
+    if (!showOnboard || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [showOnboard]);
+
+  // 移动端快速换题时只移动模型列表，避免把上方绘图区域滚出视口。
+  useLayoutEffect(() => {
+    const list = modelList.current;
+    if (!list || !sidebarOpen || list.scrollWidth <= list.clientWidth) return;
+    const card = list.querySelector<HTMLElement>('.model-card.active');
+    if (!card) return;
+    const item = card.getBoundingClientRect(), bounds = list.getBoundingClientRect();
+    if (item.left < bounds.left || item.right > bounds.right) {
+      list.scrollLeft += item.left - bounds.left;
+    }
+  }, [sidebarOpen, state.specId, tab]);
 
   // 题目入口：/workbench?problem=GM-05（题库/练习/记录页跳转携带），载入题面、参数与目标视图
   useEffect(() => {
@@ -67,7 +91,7 @@ export function WorkbenchPage() {
     if (!pid) return;
     const p = BANK.find((x) => x.id === pid);
     if (!p) return;
-    if (state.problemId !== p.id) dispatch({ type: 'load-problem', problemId: p.id, specId: p.specId, params: p.params });
+    dispatch({ type: 'load-problem', problemId: p.id, specId: p.specId, params: p.params });
     setDraftTarget(p.targetView);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
@@ -77,7 +101,7 @@ export function WorkbenchPage() {
     if (searchParams.get('demo') === '1') {
       const spec = searchParams.get('spec');
       const target = searchParams.get('target') as ViewId | null;
-      if (spec) dispatch({ type: 'select-model', specId: spec });
+      if (spec && !BANK.some(p => p.id === searchParams.get('problem'))) dispatch({ type: 'select-model', specId: spec });
       if (target === 'front' || target === 'top' || target === 'left') setDraftTarget(target);
       setDemoAuto(true);
       dispatch({ type: 'set-flag', key: 'link3d', value: true });
@@ -189,7 +213,8 @@ export function WorkbenchPage() {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       const inField = t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLButtonElement || t instanceof HTMLTextAreaElement;
-      if (e.code === 'Escape') { setFullscreen(false); setShowOnboard(false); return; }
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || guide.current?.open || t.closest?.('dialog, [role="dialog"]')) return;
+      if (e.code === 'Escape') { setFullscreen(false); return; }
       if (inField) return;
       if (e.code === 'KeyF') { e.preventDefault(); setFullscreen((f) => !f); return; }
       if (e.code !== 'Space') return;
@@ -263,16 +288,30 @@ export function WorkbenchPage() {
     return () => { document.body.dataset.gmFullscreen = '0'; };
   }, [fullscreen]);
 
-  const dismissOnboard = () => {
+  const closeGuide = () => {
+    // Close before React detaches the dialog so the browser can restore focus.
+    guide.current?.close();
     setShowOnboard(false);
+  };
+  const dismissOnboard = () => {
+    closeGuide();
     try { localStorage.setItem('gm-onboarded', '1'); } catch { /* 忽略 */ }
   };
 
+  const scrolledKey = useRef<string | null>(null);
   useEffect(() => {
-    if (!section) return;
-    const frame = requestAnimationFrame(() => document.getElementById(section.id)?.scrollIntoView({ block: 'start' }));
+    if (!section) { scrolledKey.current = null; return; }
+    // The problem brief and animation steps change the page height on initial load.
+    if (scrolledKey.current === key || (isDemo && (!demoAuto || building))) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(section.id);
+      if (!target) return;
+      scrolledKey.current = key;
+      if (isDemo && section.id === 'draft') target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: 'start', behavior: isDemo ? 'instant' : 'auto' });
+    });
     return () => cancelAnimationFrame(frame);
-  }, [section, key]);
+  }, [section, key, isDemo, demoAuto, building]);
 
   return (
     <div className={`page workbench-page${fullscreen ? ' fullscreen-mode' : ''}`} data-pane={mobilePane}>
@@ -293,24 +332,26 @@ export function WorkbenchPage() {
         </label>
         <button className="chip-btn" type="button" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen((o) => !o)}><ToolIcon name="sidebar" />{sidebarOpen ? '收起侧栏' : '展开侧栏'}</button>
         <button className="chip-btn" type="button" aria-pressed={fullscreen} onClick={() => setFullscreen((f) => !f)}><ToolIcon name="expand" />{fullscreen ? '退出全屏 (Esc)' : '全屏学习 (F)'}</button>
-        <button className="chip-btn" type="button" onClick={() => setShowOnboard(true)}><ToolIcon name="help" />使用引导</button>
+        <button className="chip-btn" type="button" aria-haspopup="dialog" onClick={() => setShowOnboard(true)}><ToolIcon name="help" />使用引导</button>
         <span className="wb-quick-hint">空格 播放/暂停 · F 全屏 · Esc 退出</span>
       </div>
       {showOnboard && (
-        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="初次使用引导">
-          <div className="about-dialog-panel onboard-panel glass-surface glass-dialog">
-            <h3>三步开始学习</h3>
-            <ol className="onboard-list">
-              <li><b>选例题</b>：左侧模型库或顶部快速切换，选择一道题。</li>
-              <li><b>看推导</b>：在中间查看完整三视图和可旋转的三维模型；用图纸下方的播放控件逐笔查看图线。</li>
-              <li><b>自己画</b>：进入“绘图练习”自绘第三视图，提交后获得六类可解释纠错。</li>
+        <dialog className="wb-guide" ref={guide} aria-labelledby="guide-title" aria-describedby="guide-tips"
+          onCancel={event => { event.preventDefault(); closeGuide(); }}
+          onClick={event => { if (event.target === guide.current) closeGuide(); }}>
+          <div className="about-dialog-panel onboard-panel glass-surface glass-dialog" data-glass-light>
+            <h3 id="guide-title">三步开始学习</h3>
+            <ol className="onboard-list" id="guide-tips">
+              <li><b>选择模型</b>，用上方的下拉菜单切换零件，也可以从题库载入例题。</li>
+              <li><b>观察投影</b>，旋转三维模型，对照主、俯、左视图。在“逐笔教学”中逐步查看画法。</li>
+              <li><b>自己补图</b>，进入“练习中心”画出第三视图，提交后逐条定位错误。</li>
             </ol>
             <div className="modal-actions">
               <button className="primary-btn" type="button" onClick={dismissOnboard}>开始学习</button>
               <button className="ghost-btn" type="button" onClick={dismissOnboard}>跳过</button>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
       <div className={`wb-layout${sidebarOpen ? '' : ' sidebar-collapsed'}`}>
         {/* ---------- 左：题目与操作 ---------- */}
@@ -349,11 +390,12 @@ export function WorkbenchPage() {
               )}
 
               <h2 className="panel-title">模型库</h2>
-              <div className="model-list" aria-label="教学模型列表">
+              <div className="model-list" ref={modelList} role="group" aria-label="教学模型列表">
                 {ALL_MODEL_LIBRARY.map((m) => (
                   <button
                     key={m.id}
                     className={`model-card${m.id === state.specId ? ' active' : ''}`}
+                    aria-pressed={m.id === state.specId}
                     type="button"
                     onClick={() => dispatch({ type: 'select-model', specId: m.id })}
                   >
@@ -640,7 +682,7 @@ export function WorkbenchPage() {
       </div>
 
       {/* ---------- 阶段07：逐笔制图动画（第三视图） ---------- */}
-      <section className="card draft-card" id="draft">
+      <section className="card draft-card" id="draft" tabIndex={-1} aria-label="逐笔制图动画">
         <div className="card-head">
           <h2>逐笔制图动画 <span className="sub">跟着一步一步画出第三视图</span></h2>
         </div>

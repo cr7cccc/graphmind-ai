@@ -19,13 +19,15 @@ export interface DrawRecord {
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(new Date(v).getTime());
+const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 const isScore = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100;
 const isPoint = (v: unknown): v is RawSeg['a'] => isObject(v) && Number.isFinite(v.x) && Number.isFinite(v.y);
 
 // A partially corrupted drawing must never be silently restored as a different answer.
 function readDrawRecord(row: unknown, index: number): DrawRecord | null {
   if (!isObject(row) || typeof row.problemId !== 'string' || !isScore(row.score) ||
-    typeof row.at !== 'number' || !Number.isFinite(new Date(row.at).getTime())) return null;
+    !isTime(row.at)) return null;
   const segments = Array.isArray(row.segments) && row.segments.every(seg =>
     isObject(seg) && isPoint(seg.a) && isPoint(seg.b) && (seg.a.x !== seg.b.x || seg.a.y !== seg.b.y) &&
     (seg.type === 'visible' || seg.type === 'hidden' || seg.type === 'center')) ? row.segments : [];
@@ -76,6 +78,16 @@ export interface AnswerRecord {
   specName: string;
   targetView: string;
   correct: boolean;
+  problemId?: string;
+  assistance?: 'independent' | 'answer';
+}
+
+interface QuizMiss {
+  problemId: string;
+  problemName: string;
+  chosenLabel: string;
+  correctLabel: string;
+  at: number;
 }
 
 export interface Score {
@@ -138,7 +150,8 @@ export class StorageService {
       this.backend = backend ?? (typeof localStorage === 'undefined' ? memoryBackend() : localStorage);
     } catch {
       // A browser may block access to the storage object itself.
-      this.backend = { ...memoryBackend(), setItem: () => { throw new Error('本机存储不可用'); } };
+      const blocked = () => { throw new Error('本机存储不可用'); };
+      this.backend = { ...memoryBackend(), setItem: blocked, removeItem: blocked };
     }
     try { this.migrate(); } catch { /* 隐私模式下仍允许本次练习与判题。 */ }
   }
@@ -176,9 +189,29 @@ export class StorageService {
     }
   }
 
+  /** localStorage 没有事务。批量操作出错时按相反顺序尽力还原已写入的键。 */
+  private writeBatch(changes: [string, string | null][]): boolean {
+    const prior: [string, string | null][] = [];
+    const apply = (key: string, value: string | null) => value === null
+      ? this.backend.removeItem(key) : this.backend.setItem(key, value);
+    try {
+      for (const [key, value] of changes) {
+        const old = this.backend.getItem(key);
+        apply(key, value);
+        prior.push([key, old]);
+      }
+      return true;
+    } catch {
+      for (const [key, value] of prior.reverse()) {
+        try { apply(key, value); } catch { /* 权限可能已撤销，仍需尝试还原其他键。 */ }
+      }
+      return false;
+    }
+  }
+
   // ---- 设置 ----
   getSettings(): Settings {
-    return { ...DEFAULT_SETTINGS, ...this.readJSON<Partial<Settings>>(KEY.settings, {}) };
+    return this.readSettings();
   }
 
   updateSettings(patch: Partial<Settings>): Settings {
@@ -188,7 +221,15 @@ export class StorageService {
   }
 
   private readSettings(): Settings {
-    return { ...DEFAULT_SETTINGS, ...this.readJSON<Partial<Settings>>(KEY.settings, {}) };
+    const raw = this.readJSON<unknown>(KEY.settings, null);
+    const next = { ...DEFAULT_SETTINGS };
+    if (!isObject(raw)) return next;
+    if (raw.theme === 'light' || raw.theme === 'dark' || raw.theme === 'auto') next.theme = raw.theme;
+    if (typeof raw.speed === 'number' && [0.5, 1, 2, 4].includes(raw.speed)) next.speed = raw.speed;
+    for (const k of ['showHidden', 'showCenter', 'showGuides', 'showLabels', 'showDims', 'link3d'] as const) {
+      if (typeof raw[k] === 'boolean') next[k] = raw[k];
+    }
+    return next;
   }
 
   private writeSettings(s: Settings): void {
@@ -197,21 +238,40 @@ export class StorageService {
 
   // ---- 练习计分与历史 ----
   getScore(): Score {
-    const s = this.readJSON<Partial<Score>>(KEY.score, {});
-    return {
-      correct: typeof s.correct === 'number' && s.correct >= 0 ? s.correct : 0,
-      total: typeof s.total === 'number' && s.total >= 0 ? s.total : 0,
-    };
+    const s = this.readJSON<unknown>(KEY.score, null);
+    if (isObject(s) && isCount(s.correct) && isCount(s.total) && s.correct <= s.total) {
+      return { correct: s.correct, total: s.total };
+    }
+    return { correct: 0, total: 0 };
+  }
+
+  private answerChanges(rec: Omit<AnswerRecord, 'at'>, at: number) {
+    const score = this.getScore();
+    const next: Score = { correct: score.correct + (rec.correct ? 1 : 0), total: score.total + 1 };
+    const history = [{ ...rec, at }, ...this.getHistory()].slice(0, 200);
+    const changes: [string, string][] = [
+      [KEY.score, JSON.stringify(next)], [KEY.history, JSON.stringify(history)],
+    ];
+    return { next, changes };
   }
 
   recordAnswer(rec: Omit<AnswerRecord, 'at'>): Score {
-    const score = this.getScore();
-    const next: Score = { correct: score.correct + (rec.correct ? 1 : 0), total: score.total + 1 };
-    this.writeScore(next);
-    const history = this.getHistory();
-    history.unshift({ ...rec, at: Date.now() });
-    this.writeJSON(KEY.history, history.slice(0, 200));
-    return next;
+    const { next, changes } = this.answerChanges(rec, Date.now());
+    return this.writeBatch(changes) ? next : this.getScore();
+  }
+
+  recordBankAnswer(rec: Omit<AnswerRecord, 'at'> & { problemId: string }, miss?: Omit<QuizMiss, 'at' | 'problemId'>): boolean {
+    const at = Date.now();
+    const { changes } = this.answerChanges(rec, at);
+    const progress = this.getBankProgress();
+    const solved = rec.correct || !!progress[rec.problemId]?.solved;
+    progress[rec.problemId] = { seen: true, solved, at };
+    changes.push([KEY.bank, JSON.stringify(progress)]);
+    if (!rec.correct && miss) {
+      const misses = [{ ...miss, problemId: rec.problemId, at }, ...this.getQuizMisses()];
+      changes.push([KEY.quizMisses, JSON.stringify(misses.slice(0, 40))]);
+    }
+    return this.writeBatch(changes);
   }
 
   resetScore(): void {
@@ -221,7 +281,9 @@ export class StorageService {
 
   getHistory(): AnswerRecord[] {
     const list = this.readJSON<AnswerRecord[]>(KEY.history, []);
-    return Array.isArray(list) ? list.filter((r) => r && typeof r.at === 'number' && typeof r.specId === 'string') : [];
+    return Array.isArray(list) ? list.filter(r => isObject(r) && isTime(r.at) &&
+      typeof r.specId === 'string' && typeof r.specName === 'string' && typeof r.targetView === 'string' &&
+      typeof r.correct === 'boolean') : [];
   }
 
   // ---- 自检记录 ----
@@ -231,13 +293,15 @@ export class StorageService {
 
   getSelfTest(): SelfTestRecord | null {
     const r = this.readJSON<SelfTestRecord | null>(KEY.selftest, null);
-    return r && typeof r.at === 'number' ? r : null;
+    return r && isTime(r.at) && isCount(r.passed) && isCount(r.count) && r.passed <= r.count ? r : null;
   }
 
   // ---- 题库学习进度（阶段08） ----
   getBankProgress(): Record<string, { seen: boolean; solved: boolean; at: number }> {
     const r = this.readJSON<Record<string, { seen: boolean; solved: boolean; at: number }> | null>(KEY.bank, null);
-    return r && typeof r === 'object' ? r : {};
+    if (!isObject(r)) return {};
+    return Object.fromEntries(Object.entries(r).filter(([, row]) => isObject(row) && isTime(row.at) &&
+      typeof row.seen === 'boolean' && typeof row.solved === 'boolean'));
   }
 
   markBankSeen(id: string): void {
@@ -249,7 +313,6 @@ export class StorageService {
 
   markBankSolved(id: string): void {
     const all = this.getBankProgress();
-    const cur = all[id] ?? { seen: false, solved: false, at: 0 };
     all[id] = { seen: true, solved: true, at: Date.now() };
     this.writeJSON(KEY.bank, all);
   }
@@ -261,9 +324,11 @@ export class StorageService {
     this.writeJSON(KEY.quizMisses, list.slice(0, 40));
   }
 
-  getQuizMisses(): { problemId: string; problemName: string; chosenLabel: string; correctLabel: string; at: number }[] {
-    const r = this.readJSON<unknown[]>(KEY.quizMisses, []);
-    return Array.isArray(r) ? (r as never[]) : [];
+  getQuizMisses(): QuizMiss[] {
+    const r = this.readJSON<QuizMiss[]>(KEY.quizMisses, []);
+    return Array.isArray(r) ? r.filter(row => isObject(row) && isTime(row.at) &&
+      typeof row.problemId === 'string' && typeof row.problemName === 'string' &&
+      typeof row.chosenLabel === 'string' && typeof row.correctLabel === 'string') : [];
   }
 
   // ---- 绘图练习历史与进度（阶段11，仅本机，不跨设备同步） ----
@@ -325,17 +390,11 @@ export class StorageService {
   }
 
   // ---- 全量清除（学习记录页提供，需用户点击） ----
-  clearAll(): void {
-    for (const k of [
-      KEY.settings, KEY.score, KEY.history, KEY.selftest, KEY.lastModel,
+  clearAll(): boolean {
+    return this.writeBatch([
+      KEY.settings, KEY.theme, KEY.score, KEY.history, KEY.selftest, KEY.lastModel,
       KEY.bank, KEY.drawHistory, KEY.drawProgress, KEY.quizMisses,
-    ]) {
-      try {
-        this.backend.removeItem(k);
-      } catch {
-        /* 忽略 */
-      }
-    }
+    ].map(k => [k, null]));
   }
 
   private writeScore(s: Score): void {

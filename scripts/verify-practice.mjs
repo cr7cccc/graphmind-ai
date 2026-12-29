@@ -440,6 +440,27 @@ export async function verifyPractice(page, origin) {
       await score(page, 100);
       await checkReference(page, full);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      // The mobile viewer starts below the fold. Check its rendered center,
+      // excluding the orientation widget, after it actually enters the viewport.
+      await page.waitForSelector('.practice-link canvas');
+      await page.$eval('.practice-link canvas', el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      await page.waitForFunction(() => {
+        const canvas = document.querySelector('.practice-link canvas');
+        const box = canvas.getBoundingClientRect();
+        if (!canvas.width || !canvas.height || box.top < 0 || box.bottom > innerHeight) return false;
+        const sample = document.createElement('canvas');
+        sample.width = sample.height = 32;
+        const ctx = sample.getContext('2d');
+        ctx.drawImage(canvas, 0, 0, 32, 32);
+        const pixels = ctx.getImageData(8, 8, 16, 16).data;
+        return pixels.filter((v, i) => i % 4 === 3 && v > 50).length > 32;
+      }, { polling: 'raf', timeout: 7000 });
+      assert.ok((await page.$eval('.practice-link', el => el.innerText)).includes(full.family));
+      if (process.env.PRACTICE_SHOTS) {
+        const dir = resolve(process.env.PRACTICE_SHOTS);
+        await mkdir(dir, { recursive: true });
+        await page.screenshot({ path: resolve(dir, 'GM-11-390-model.png') });
+      }
       await capture('GM-11-390');
       await press(page, '错题记录');
       assert.match(await page.$eval('.practice-page .bank-errors li', el => el.innerText), /独立完成/);

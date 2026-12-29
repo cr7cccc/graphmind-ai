@@ -399,7 +399,7 @@ export const CELL_MODEL_LIBRARY: SolidSpec[] = [
   ),
   cellSpec(
     'cell-holeplate', '带方孔底板·单元', '切割体', 3,
-    '底板中心贯穿方孔：顶/底为带孔环面片，边界亏格 1（χ=0）。',
+    '方孔沿板厚方向贯通，顶面和底面均带有孔环。孔的位置可从俯视图读取。',
     [
       { key: 'L', label: '长 L', min: 40, max: 80, step: 10, value: 60, unit: 'mm' },
       { key: 'W', label: '宽 W', min: 40, max: 80, step: 10, value: 60, unit: 'mm' },
@@ -441,8 +441,8 @@ export const CELL_MODEL_LIBRARY: SolidSpec[] = [
       return s;
     },
     [
-      { title: '贯通立角', body: '切角沿 Z 贯通，主视图与左视图外轮廓均出现可见缺口，俯视图为 L 形实形。' },
-      { title: '无隐藏线', body: '切角敞开于三个方向，所有棱边可见，三视图均无虚线——与顶部缺口体（有虚线）形成对照。' },
+      { title: '贯通立角', body: '切角沿高度贯通，俯视图为 L 形，主视图和左视图的外轮廓仍为矩形。' },
+      { title: '隐藏棱边', body: '从前方和左侧观察，切口都被剩余实体遮挡。根据俯视图的切角位置，在主视图和左视图各画一条竖直虚线。' },
     ],
   ),
   cellSpec(
@@ -466,7 +466,7 @@ export const CELL_MODEL_LIBRARY: SolidSpec[] = [
       return s;
     },
     [
-      { title: 'Z 形轮廓', body: '两个对角缺口使主视图呈 Z 形；两条缺口底/顶面在左视图积聚为水平虚线。' },
+      { title: '重合线判断', body: '从主视图量取两个缺口的转折高度。左视图中左下缺口的棱边可见，右上缺口的棱边被遮挡。若两者等高，重合处只画一条水平实线。' },
       { title: '多层切割', body: '两次差集运算叠加，内部面自动消除；可用于练习“切割顺序不影响结果”的集合语义。' },
     ],
   ),

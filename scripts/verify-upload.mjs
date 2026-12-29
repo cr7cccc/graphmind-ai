@@ -102,22 +102,29 @@ async function dragOnDrawing(page, start, end) {
 async function watchSolver(page) {
   await page.evaluate(() => {
     const post = Worker.prototype.postMessage;
+    const terminate = Worker.prototype.terminate;
+    const stopped = new WeakSet();
+    Worker.prototype.terminate = function () {
+      stopped.add(this);
+      return terminate.call(this);
+    };
     window.testUploadJobs = [];
     Worker.prototype.postMessage = function (request, ...rest) {
       if (request.input?.combo) {
         window.testUploadJobs.push(request.input.constraints);
         if (window.testHoldUploadJob) {
           window.testHoldUploadJob = false;
-          window.testDeliverUploadResult = () => new Promise(resolve => {
-            const finished = event => {
-              if (event.data.id !== request.id || !event.data.done) return;
-              this.removeEventListener('message', finished);
-              resolve();
+          // Hold an actual completed result. A cancelled Worker can no longer
+          // run a request posted to it after terminate().
+          const deliver = this.onmessage;
+          this.onmessage = event => {
+            if (event.data.id !== request.id || !event.data.done) return deliver.call(this, event);
+            this.onmessage = deliver;
+            window.testDeliverUploadResult = () => {
+              deliver.call(this, event);
+              return { stopped: stopped.has(this), candidates: event.data.res.candidates.length };
             };
-            this.addEventListener('message', finished);
-            post.call(this, request, ...rest);
-          });
-          return;
+          };
         }
       }
       return post.call(this, request, ...rest);
@@ -212,7 +219,9 @@ export async function verifyUploadRegression(page, check) {
   await page.waitForFunction(() => typeof window.testDeliverUploadResult === 'function', { timeout: 5000 }).catch(async error => { throw new Error(await page.evaluate(() => JSON.stringify({ values: [...document.querySelectorAll('.solver-dims input')].map(el => el.value), error: document.querySelector('[role=alert]')?.textContent, status: document.querySelector('.rec-status')?.textContent, jobs: window.testUploadJobs.slice(-1) })), { cause: error }); });
   await setDimension(page, 1, 28);
   await assertStale(page);
-  await page.evaluate(() => window.testDeliverUploadResult());
+  const late = await page.evaluate(() => window.testDeliverUploadResult());
+  assert.ok(late.stopped && late.candidates > 0, 'expected a real verified result from the cancelled worker');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await assertStale(page);
   check('求解中更改 W，真实 Worker 的迟到结果被丢弃', true);
 
