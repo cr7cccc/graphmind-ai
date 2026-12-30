@@ -12,6 +12,7 @@ interface Props {
   mesh: SolidMesh | null;
   /** 参数微调时保留视角；换模型/换题时复位 */
   preserveView: boolean;
+  suspended?: boolean;
   displayMode: DisplayMode;
   cameraMode: CameraMode;
   gridVisible: boolean;
@@ -28,6 +29,7 @@ interface Props {
 function ModelViewerImpl({
   mesh,
   preserveView,
+  suspended,
   displayMode,
   cameraMode,
   gridVisible,
@@ -83,6 +85,10 @@ function ModelViewerImpl({
   }, [mesh]);
 
   useEffect(() => {
+    viewerRef.current?.setSuspended(!mesh || !!suspended || webglFailed);
+  }, [mesh, suspended, webglFailed]);
+
+  useEffect(() => {
     viewerRef.current?.setDisplayMode(displayMode);
   }, [displayMode, mesh]);
 
@@ -107,7 +113,7 @@ function ModelViewerImpl({
   }, [highlightPoints]);
 
   return (
-    <div className="viewer3d" ref={containerRef} aria-label="三维模型视图">
+    <div className="viewer3d" aria-busy={!mesh} ref={containerRef} aria-label="三维模型视图">
       {webglFailed && (
         <div className="viewer-fallback" role="alert">
           <p className="fallback-title">三维渲染不可用</p>

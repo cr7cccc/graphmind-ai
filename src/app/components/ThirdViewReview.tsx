@@ -25,7 +25,7 @@ export function ThirdViewReview({ outcome, reference, source }: Props) {
   const view = VIEW_META[candidate.missingViewId].title;
   if (reference.status !== 'ready' || !parts.length) {
     return <p className="review-pending" role="status">{view}暂未复核 · {reference.status === 'pending'
-      ? `${reference.count} 条线待确认` : '请检查图线坐标'}</p>;
+      ? `${reference.count} 条线待确认` : reference.status === 'outside' ? `#${reference.id} 在框外` : '请检查图线坐标'}</p>;
   }
   const differences = parts.filter(s => s.kind !== 'shared').length;
   const name = `${index + 1}. ${candidate.family}`;

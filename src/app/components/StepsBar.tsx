@@ -31,7 +31,7 @@ function StepsBarImpl(props: Props) {
       <div className="steps-row" role="list" aria-label="教学步骤">
         <span className="steps-title">
           教学步骤
-          {props.aiBadge && <span className="dev-badge" title="当前为规则式讲解引擎，由真实几何数据生成；大模型增强为后续阶段">规则引擎 · AI 增强<span className="dev-tag">开发中</span></span>}
+          {props.aiBadge && <span className="dev-badge" title="根据当前模型在本机生成步骤">本地讲解</span>}
         </span>
         <ol className="steps-list">
           {steps.map((s, i) => (

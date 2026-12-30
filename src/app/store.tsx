@@ -40,7 +40,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [msgs, setMsgs] = useState<ToastMsg[]>([]);
   const push = useCallback((text: string) => {
     const id = ++toastSeq;
-    setMsgs((m) => [...m, { id, text }]);
+    setMsgs(m => [...m.filter(item => item.text !== text).slice(-2), { id, text }]);
     window.setTimeout(() => setMsgs((m) => m.filter((x) => x.id !== id)), 3200);
   }, []);
   const value = useMemo(() => ({ push }), [push]);
@@ -49,7 +49,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="toast-stack" aria-live="polite">
         {msgs.map((m) => (
-          <div key={m.id} className="toast show" role="status">
+          <div key={m.id} className="toast" role="status">
             {m.text}
           </div>
         ))}

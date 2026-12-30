@@ -1,4 +1,17 @@
-# PROJECTION — 三视图正投影系统（阶段05）
+# 三视图与第一角投影
+
+## v1.0.11 动态展开
+
+1. 在工作台选模型、调参数，点「投影展开」。实体上标出的同一个网格顶点分别向正面 V、水平面 H、侧面 W 垂直投射。
+2. 拖动进度，或用上一步、下一步。先隐去实体，H 面向下、W 面向右依次翻转 90°。最后转到正视方向。主视图在左上，俯视图在下，左视图在右。
+3. 点「长对正」「高平齐」「宽相等」直达末帧，查看相应的投影线、实际尺寸和宽度转移线。再次点选可收起。这里标出的是外包络的对应关系。
+4. 进度条上用方向键调整，Home 和 End 跳到首尾，空格播放或暂停，Esc 返回。启用系统减少动态效果后按阶段播放。无 WebGL 时仍可操作矢量投影面。
+
+`src/core/unfold.ts` 读取当前 `GeometryBundle`，以图面间距的中线为展开轴，在毫米坐标下刚性旋转。三面复用原图笔画，不重算可见性。实体采用同一正交视角，末帧恢复图纸的原始坐标。工作台的网格、标注与打印用 SVG 不随演示改变。
+
+交互参考 [Orthographic Projection Visualizer](https://github.com/RiCEmare/orthographic-projection-visualizer) 的投影面转动与 [EG-Suite](https://github.com/Omega-Mu-Gamma-Studio/EG-Suite/blob/main/README.md) 的三维投影教学。尺寸与模型同步的设计参照 [FreeCAD TechDraw](https://github.com/FreeCAD/FreeCAD-documentation/blob/main/wiki/TechDraw_Preferences.md)。
+
+## 原投影管线（阶段 05）
 
 版本：0.6.0 · 日期：2026-11-24
 代码：`src/core/project.ts`（3D 可见性初分）、`src/core/arrange2d.ts`（精确排列与深度遮挡）、

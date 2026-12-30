@@ -72,18 +72,25 @@ function threeRelations(ctx: TutorContext): string {
   ].join('\n');
 }
 
-export function recommendedQuestions(ctx: TutorContext): string[] {
+/** 短标签用于面板，完整问题用于辅助技术、对话与模型请求。 */
+export function tutorPrompts(ctx: TutorContext) {
   const base = [
-    '当前这一步在画什么？为什么这样画？',
-    '选中的这条线为什么是实线或虚线？',
-    '长对正、高平齐、宽相等在本题如何体现？',
-    '我画的第三视图可能错在哪里？',
-    '给我一点提示，先不要直接给答案',
-    '二维视图和三维形体是怎么对应的？',
-    '给我针对本题的学习建议',
+    { label: '当前步骤', question: '当前这一步在画什么？为什么这样画？' },
+    { label: '实线或虚线', question: '选中的这条线为什么是实线或虚线？' },
+    { label: '长对正 · 高平齐 · 宽相等', question: '长对正、高平齐、宽相等在本题如何体现？', wide: true },
+    { label: '查找错因', question: '我画的第三视图可能错在哪里？' },
+    { label: '给点提示', question: '给我一点提示，先不要直接给答案' },
+    { label: '视图对应', question: '二维视图和三维形体是怎么对应的？' },
+    { label: '学习建议', question: '给我针对本题的学习建议' },
   ];
-  if (ctx.solver && ctx.solver.status === 'multiple') base.splice(5, 0, '本题为什么有多解？候选模型差异是什么？');
+  if (ctx.solver?.status === 'multiple') {
+    base.splice(5, 0, { label: '多解差异', question: '本题为什么有多解？候选模型差异是什么？', wide: true });
+  }
   return base;
+}
+
+export function recommendedQuestions(ctx: TutorContext): string[] {
+  return tutorPrompts(ctx).map(p => p.question);
 }
 
 export function answerTutor(ctx: TutorContext, question: string, hintLevel = 1): TutorAnswer {

@@ -82,6 +82,7 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const dragStart = useRef<Point2 | null>(null);
   const [zoom, setZoom] = useState(1);
+  const eraseTarget = useRef<RawSeg | null>(null);
   const pinch = useRef<{ d: number; z: number } | null>(null);
   const pointers = useRef<Map<number, { x: number; y: number }>>(new Map());
   const draftRef = useRef<{ a: Point2; b: Point2 } | null>(null);
@@ -168,15 +169,29 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
   const clearDraft = () => {
     dragStart.current = null;
     draftRef.current = null;
+    eraseTarget.current = null;
     pointers.current.clear();
     pinch.current = null;
     setDraft(null);
   };
 
-  const onDown = (e: React.PointerEvent) => {
+  useEffect(() => {
+    window.addEventListener('blur', clearDraft);
+    return () => window.removeEventListener('blur', clearDraft);
+  }, []);
+
+  const onDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.button !== 0 || (e.pointerType === 'touch' && !e.isPrimary && !pointers.current.size)) return;
+    // Preserve click targeting on feedback lines. The paper captures drawing
+    // gestures so lifting just outside an edge still ends the same stroke.
+    const target = e.target as Element;
+    try { (target.matches('line[role=button]') ? target : e.currentTarget).setPointerCapture(e.pointerId); }
+    catch { /* Some devices can lose capture before pointerdown is delivered. */ }
     if (pending) setPending(null);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size > 2) return;
     if (pointers.current.size === 2) {
+      eraseTarget.current = null;
       const [a, b] = [...pointers.current.values()];
       pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y), z: zoom };
       dragStart.current = null;
@@ -185,7 +200,6 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
       return;
     }
     const p = toMM(e);
-    try { (e.target as Element).setPointerCapture(e.pointerId); } catch { /* 合成指针无 active pointer 时忽略 */ }
     if (tool === 'erase') {
       let best = -1;
       let bd = 2.0;
@@ -193,7 +207,8 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
         const d = distToSeg(p, s.a, s.b);
         if (d < bd) { bd = d; best = i; }
       });
-      if (best >= 0) pushSegs(segs.filter((_, i) => i !== best));
+      // Commit on release only. A second touch or a system cancel is never a delete.
+      eraseTarget.current = segs[best] ?? null;
       return;
     }
     const a = snap(p);
@@ -203,7 +218,10 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
   };
 
   const onMove = (e: React.PointerEvent) => {
-    if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const previous = pointers.current.get(e.pointerId);
+    if (!previous) return;
+    if (eraseTarget.current && Math.hypot(e.clientX - previous.x, e.clientY - previous.y) > 9) eraseTarget.current = null;
+    if (!eraseTarget.current) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.current.size >= 2 && pinch.current) {
       const [a, b] = [...pointers.current.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -221,21 +239,29 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
     setDraft(dr);
   };
 
-  const onUp = (e?: React.PointerEvent) => {
-    if (e) pointers.current.delete(e.pointerId);
-    if (pointers.current.size < 2) pinch.current = null;
-    if (e && dragStart.current === null && draftRef.current === null) return;
-    const d = draftRef.current;
-    if (d && Math.hypot(d.b.x - d.a.x, d.b.y - d.a.y) > 1) {
-      pushSegs([...segs, { a: d.a, b: d.b, type: lineType }]);
+  const onUp = (e: React.PointerEvent) => {
+    const pointer = pointers.current.get(e.pointerId);
+    if (!pointer) return;
+    pointers.current.delete(e.pointerId);
+    if (pinch.current) {
+      if (!pointers.current.size) clearDraft();
+      return;
     }
-    dragStart.current = null;
-    draftRef.current = null;
-    setDraft(null);
+    const target = eraseTarget.current;
+    const a = dragStart.current;
+    if (target && segs.includes(target) && Math.hypot(e.clientX - pointer.x, e.clientY - pointer.y) <= 9) {
+      pushSegs(segs.filter(s => s !== target));
+    } else if (a && draftRef.current) {
+      // Some pens deliver the last position only with pointerup.
+      const b = snap(toMM(e), a);
+      if (Math.hypot(b.x - a.x, b.y - a.y) > 1) pushSegs([...segs, { a, b, type: lineType }]);
+    }
+    clearDraft();
   };
 
   const undo = () => {
     if (undoStack.length === 0) return;
+    clearDraft();
     const prev = undoStack[undoStack.length - 1];
     setUndoStack((u) => u.slice(0, -1));
     setRedoStack((r) => [...r, segs]);
@@ -244,6 +270,7 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
   };
   const redo = () => {
     if (redoStack.length === 0) return;
+    clearDraft();
     const next = redoStack[redoStack.length - 1];
     setRedoStack((r) => r.slice(0, -1));
     setUndoStack((u) => [...u, segs]);
@@ -361,7 +388,10 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
               onPointerMove={onMove}
               onPointerUp={onUp}
               onPointerCancel={clearDraft}
-              onPointerLeave={onUp}
+              onLostPointerCapture={e => { if (pointers.current.has(e.pointerId)) clearDraft(); }}
+              onPointerLeave={e => {
+                if (pointers.current.has(e.pointerId) && !e.buttons) clearDraft();
+              }}
               aria-label="第三视图绘图画布"
             >
               <defs>

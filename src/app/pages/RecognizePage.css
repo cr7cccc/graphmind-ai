@@ -240,3 +240,21 @@
   .rec-coordinates[open] { animation: coords-in .18s ease-out; }
   @keyframes coords-in { from { opacity: 0; transform: translateY(6px) scale(.98); } }
 }
+
+.recognize-page .page-head { align-items: center; gap: 10px 18px; flex-wrap: wrap; }
+.recognize-page .page-head > div:first-child { min-width: 0; flex: 1 1 225px; }
+.rec-project { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rec-project .chip-btn { min-height: 39px; padding-inline: 13px; border-radius: 99px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.rec-project svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+.rec-project .rec-project-save { color: var(--site-accent); }
+@media (max-width: 520px) {
+  .recognize-page .page-head { gap: 8px; }
+  .recognize-page .page-head > div:first-child { flex-basis: 140px; }
+  .recognize-page .page-head h2 { font-size: clamp(20px, 5.8vw, 26px); }
+  .rec-project { gap: 6px; }
+  .rec-project .chip-btn { min-height: 40px; padding-inline: 10px; font-size: 13px; gap: 4px; }
+  .rec-project .rec-project-word { display: none; }
+}
+@media (max-width: 350px) {
+  .rec-project:has(.rec-project-save) svg { display: none; }
+}

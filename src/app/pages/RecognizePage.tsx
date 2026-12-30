@@ -12,8 +12,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { binarize, otsu, recognize, type BinaryImage } from '../../core/imagecv';
 import { COMBO_META, type SolverOutcome, type SolverConstraints, type ViewCombo } from '../../engines/ThirdViewSolver';
 import { choosePair, buildUploadViews, reviewReference, sameSolverLines, type PairChoice, type Region, type UploadLine as Seg } from '../../engines/UploadViews';
-import { editLines, emptyEdits, stepEdits } from '../uploadEdits';
+import { editLines, editRegion, emptyEdits, stepEdits } from '../uploadEdits';
 import { exampleDrawing } from '../exampleDrawing';
+import { decodeProject, MAX_DRAWING_SIDE, type DrawingProject } from '../drawingProject';
+import { ProjectFiles } from '../components/ProjectFiles';
 import { UploadLineList } from '../components/UploadLineList';
 import { UploadOverlay } from '../components/UploadOverlay';
 import { ThirdViewReview } from '../components/ThirdViewReview';
@@ -24,12 +26,11 @@ import { MiniView } from '../components/MiniView';
 import { CandidateComparison } from '../components/CandidateComparison';
 import { AiAnalysis } from '../components/AiAnalysis';
 import { explainSolver, type SolverContext } from '../aiGeometry';
-import { calibrationNames, emptyCalibration, readScale, UploadCalibrationPanel, type UploadCalibration } from '../components/UploadCalibration';
+import { calibrationNames, emptyCalibration, readScale, rotateCalibration, UploadCalibrationPanel, type UploadCalibration } from '../components/UploadCalibration';
 import { useAi } from '../ai';
 import './RecognizePage.css';
 
 const MAX_BYTES = 8 * 1024 * 1024;
-const MAX_DIM = 1200;
 const ACCEPT = ['image/png', 'image/jpeg', 'image/webp'];
 
 interface DrawingWork {
@@ -44,6 +45,25 @@ type UploadPhase = 'empty' | 'loading' | 'ready' | { failed: string };
 
 const VIEW_LABEL: Record<ViewId, string> = { front: '主视图', top: '俯视图', left: '左视图' };
 
+function readDimensions(fields: DrawingProject['dims']) {
+  const dimensions: Partial<Record<'L' | 'W' | 'H', number>> = {};
+  for (const key of ['L', 'W', 'H'] as const) {
+    if (!fields[key].trim()) continue;
+    const value = Number(fields[key]);
+    if (!Number.isFinite(value) || value <= 0) throw new Error(`${key} 必须是大于零的有限毫米数，未知时请留空。`);
+    dimensions[key] = value;
+  }
+  return dimensions;
+}
+
+function initialRegions(w: number, h: number) {
+  return {
+    front: { x: w * 0.05, y: h * 0.05, w: w * 0.42, h: h * 0.42 },
+    top: { x: w * 0.05, y: h * 0.52, w: w * 0.42, h: h * 0.42 },
+    left: { x: w * 0.53, y: h * 0.05, w: w * 0.42, h: h * 0.42 },
+  };
+}
+
 export function RecognizePage() {
   const { available: aiAvailable } = useAi();
   const [error, setError] = useState<string | null>(null);
@@ -54,10 +74,9 @@ export function RecognizePage() {
   const canUseWork = work !== null && uploadPhase === 'ready';
   const [zoom, setZoom] = useState(1);
   const [showInk, setShowInk] = useState(true);
-  const [regions, setRegions] = useState<Record<ViewId, Region | null>>({ front: null, top: null, left: null });
   const [regionEdit, setRegionEdit] = useState<ViewId>('front');
   const [history, setHistory] = useState(emptyEdits);
-  const segs = history.lines;
+  const { lines: segs, regions } = history;
   const [pairChoice, setPairChoice] = useState<PairChoice>('auto');
   const combo = choosePair(pairChoice, segs);
   const [drawingKey, setDrawingKey] = useState(0);
@@ -76,6 +95,15 @@ export function RecognizePage() {
   const readRef = useRef<AbortController | null>(null);
   const recognizeTimer = useRef<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const projectInput = useRef<HTMLInputElement>(null);
+  const [confirmRotate, setConfirmRotate] = useState(false);
+  const rotateDialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = rotateDialog.current;
+    if (!dialog || !canUseWork || !confirmRotate) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [canUseWork, confirmRotate]);
   const uploadButton = useRef<HTMLButtonElement>(null);
   const uploadAlert = useRef<HTMLDivElement>(null);
   const errorAlert = useRef<HTMLDivElement>(null);
@@ -138,7 +166,12 @@ export function RecognizePage() {
 
   const applyEdits = (next: typeof history) => {
     if (next === history) return;
-    const independent = combo && choosePair(pairChoice, next.lines) === combo && sameSolverLines(combo, segs, next.lines);
+    const frontChanged = next.regions.front !== regions.front;
+    if (frontChanged && calibration.estimateConfirmed) setCalibration({ ...calibration, estimateConfirmed: false });
+    const independent = combo && choosePair(pairChoice, next.lines) === combo &&
+      sameSolverLines(combo, segs, next.lines) &&
+      COMBO_META[combo].known.every(v => regions[v] === next.regions[v]) &&
+      !(frontChanged && calibration.method === 'estimate');
     if (!independent || recognizeTimer.current !== null) invalidateInput();
     else setError(null);
     setLineStart(null);
@@ -171,50 +204,52 @@ export function RecognizePage() {
     setBusy(false);
   };
 
-  const replaceWork = (next: DrawingWork) => {
+  const replaceWork = (next: DrawingWork, project?: DrawingProject) => {
     const { w, h } = next.bin;
     setWork(next);
     setShowInk(true);
-    setRegions({
-      front: { x: w * 0.05, y: h * 0.05, w: w * 0.42, h: h * 0.42 },
-      top: { x: w * 0.05, y: h * 0.52, w: w * 0.42, h: h * 0.42 },
-      left: { x: w * 0.53, y: h * 0.05, w: w * 0.42, h: h * 0.42 },
-    });
-    setHistory(emptyEdits());
+    setHistory(emptyEdits(project?.regions ?? initialRegions(w,h), project?.lines));
     setDrawingKey(n => n + 1);
-    setPairChoice('auto');
+    setPairChoice(project?.pairChoice ?? 'auto');
     setMode('inspect');
     setRegionEdit('front');
     setSelected(null);
     setNotes([]);
     setResult(null);
-    setCalibration(emptyCalibration);
-    setAllowCurved(false);
+    setCalibration(project?.calibration ?? emptyCalibration);
+    setAllowCurved(project?.allowCurved ?? false);
     nextCalibrationPoint.current = 'a';
-    nextId.current = 1;
+    nextId.current = project ? 1 + Math.max(0, ...project.lines.map(l => l.id)) : 1;
   };
 
   const onFile = async (source: File | 'example') => {
     readRef.current?.abort();
+    setConfirmRotate(false);
     const read = new AbortController();
     readRef.current = read;
     stopDrawingTasks();
     setResult(null);
     setUploadPhase('loading');
     setError(null);
-    setStatus('读取图片…');
+    const isProject = source !== 'example' && /\.gmproj$/i.test(source.name);
+    setStatus(isProject ? '读取项目…' : '读取图片…');
     try {
       const sample = source === 'example' ? await exampleDrawing() : null;
       if (read.signal.aborted || readRef.current !== read) return;
       const file = source === 'example' ? sample!.file : source;
-      if (!ACCEPT.includes(file.type)) throw new Error(`格式不支持：${file.type || file.name}。仅接受 JPG / PNG / WebP。`);
-      if (file.size > MAX_BYTES) throw new Error(`图片体积 ${(file.size / 1024 / 1024).toFixed(1)} MB 超过 8 MB 限制，请压缩后重试。`);
-      const image = await decodeDrawing(file, read.signal);
+      if (!isProject && !ACCEPT.includes(file.type)) throw new Error(`格式不支持：${file.type || file.name}。仅接受 JPG / PNG / WebP。`);
+      if (!isProject && file.size > MAX_BYTES) throw new Error(`图片体积 ${(file.size / 1024 / 1024).toFixed(1)} MB 超过 8 MB 限制，请压缩后重试。`);
+      const restored = isProject ? await decodeProject(file) : null;
+      read.signal.throwIfAborted();
+      const image = await decodeDrawing(restored?.image ?? file, read.signal);
       if (read.signal.aborted || readRef.current !== read) return;
       const next = prepareDrawing(image, 0);
-      replaceWork(next);
+      if (restored && (restored.project.width !== next.bin.w || restored.project.height !== next.bin.h)) {
+        throw new Error('项目图像尺寸不符。');
+      }
+      replaceWork(next, restored?.project);
       if (sample) setCalibration({ ...emptyCalibration, method: 'manual', manual: String(sample.scale) });
-      setDims({ L: '', W: '', H: '' });
+      setDims(restored?.project.dims ?? { L: '', W: '', H: '' });
       setZoom(1);
       setUploadPhase('ready');
       setStatus(`已载入 · ${file.name}`);
@@ -233,7 +268,8 @@ export function RecognizePage() {
       const next = prepareDrawing(work.image, (work.rotation + 90) % 360);
       stopDrawingTasks();
       replaceWork(next);
-      setStatus('已旋转，请重新标定。');
+      setCalibration(rotateCalibration(calibration,work.bin.h));
+      setStatus(calibration.method === 'estimate' ? '已旋转，请重新确认选框。' : '已旋转，标定随图更新。');
       setError(null);
     } catch (failure) {
       setError(`旋转失败：${failure instanceof Error ? failure.message : String(failure)}`);
@@ -323,10 +359,11 @@ export function RecognizePage() {
     if (!d || e.pointerId !== d.pointerId || !canUseWork || readRef.current) return;
     const p = toImage(e, d.rect);
     if (d.kind === 'region') {
-      invalidateInput();
       const x = Math.min(d.start.x, p.x), y = Math.min(d.start.y, p.y);
-      setRegions((r) => ({ ...r, [regionEdit]: { x, y, w: Math.abs(p.x - d.start.x), h: Math.abs(p.y - d.start.y) } }));
-      if (regionEdit === 'front' && calibration.estimateConfirmed) setCalibration({ ...calibration, estimateConfirmed: false });
+      const w = Math.abs(p.x - d.start.x), h = Math.abs(p.y - d.start.y);
+      if (w < 2 || h < 2) return;
+      applyEdits(editRegion(history, regionEdit, { x, y, w, h }, d.changed));
+      d.changed = true;
     } else if (d.kind === 'move' && d.segId !== undefined && d.end) {
       const old = segs.find(s => s.id === d.segId);
       if (!old || (old[d.end].x === p.x && old[d.end].y === p.y)) return;
@@ -388,8 +425,11 @@ export function RecognizePage() {
   };
 
   const { mmPerPixel: scale, error: scaleError } = readScale(calibration, work?.bin.w ?? 0, work?.bin.h ?? 0, regions.front?.w ?? 0, dims.L);
-  const reference = useMemo(() => result ? reviewReference(COMBO_META[result.input.combo].missing, segs, scale) : null,
-    [result, segs, scale]);
+  const reference = useMemo(() => {
+    if (!result) return null;
+    const id = COMBO_META[result.input.combo].missing;
+    return reviewReference(id, segs, scale, regions[id]);
+  }, [result, segs, scale, regions]);
   const results = useRef<HTMLElement>(null);
   const showResults = () => {
     results.current?.focus({ preventScroll: true });
@@ -403,16 +443,9 @@ export function RecognizePage() {
     if (!canUseWork || readRef.current || busy) return;
     if (error) revealError();
     setError(null);
-    const constraints: SolverConstraints = { allowCurved };
-    for (const key of ['L', 'W', 'H'] as const) {
-      if (!dims[key].trim()) continue;
-      const value = Number(dims[key]);
-      if (!Number.isFinite(value) || value <= 0) {
-        setError(`${key} 必须是大于零的有限毫米数，未知时请留空。`);
-        return;
-      }
-      constraints[key] = value;
-    }
+    let constraints: SolverConstraints;
+    try { constraints = { ...readDimensions(dims), allowCurved }; }
+    catch (err) { setError(err instanceof Error ? err.message : '请检查尺寸。'); return; }
     if (scaleError) {
       setError(scaleError);
       return;
@@ -462,7 +495,7 @@ export function RecognizePage() {
     if (!canUseWork || readRef.current) throw new Error('请先确认当前图纸。');
     return {
       feature: 'vision' as const,
-      text: JSON.stringify({ task: '辅助人工校正工程图', regions, dimensions: dims, calibration: { method: calibrationNames[calibration.method], mmPerPixel: scaleError ? null : scale }, localSegmentCount: segs.length }),
+      text: JSON.stringify({ task: '辅助人工校正工程图', regions, dimensions: readDimensions(dims), calibration: { method: calibrationNames[calibration.method], mmPerPixel: scaleError ? null : scale }, localSegmentCount: segs.length }),
       image: visionPreview(work.canvas),
     };
   };
@@ -500,6 +533,12 @@ export function RecognizePage() {
           {!work && <p className="page-sub">两图求解，第三图复核。</p>}
           <p className="panel-hint rec-status" role="status">{status || (canUseWork && result ? '已求解' : '')}</p>
         </div>
+        <ProjectFiles canvas={canUseWork ? work.canvas : null} open={() => projectInput.current?.click()}
+          disabled={!canUseWork || busy || !!dragHeight} report={setStatus}
+          snapshot={() => ({
+            width: work!.bin.w, height: work!.bin.h, dims, calibration,
+            regions, lines: segs, pairChoice, allowCurved,
+          })} />
       </div>
 
       {typeof uploadPhase === 'object' && (
@@ -533,14 +572,40 @@ export function RecognizePage() {
           onClick={() => fileInput.current?.click()}>上传图片</button>
         {!work && <button className="chip-btn rec-example" type="button" onClick={() => void onFile('example')}>试用示例</button>}
         </div>
-        <input ref={fileInput} type="file" hidden accept={ACCEPT.join(',')} onChange={(event) => {
+        <input ref={fileInput} type="file" hidden accept={[...ACCEPT, '.gmproj'].join(',')} onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          if (!file) return;
+          event.currentTarget.value = '';
+          void onFile(file);
+        }} />
+        <input ref={projectInput} type="file" hidden accept=".gmproj" onChange={event => {
           const file = event.currentTarget.files?.[0];
           if (!file) return;
           event.currentTarget.value = '';
           void onFile(file);
         }} />
         {work && <>
-        <button className="chip-btn" type="button" disabled={!canUseWork} onClick={rotateDrawing}>旋转90°</button>
+        <button className="chip-btn" type="button" disabled={!canUseWork} onClick={() => {
+          const edited = JSON.stringify(regions) !== JSON.stringify(initialRegions(work.bin.w, work.bin.h));
+          if (segs.length || history.undo.length || history.redo.length || edited) setConfirmRotate(true);
+          else rotateDrawing();
+        }}>旋转90°</button>
+        {confirmRotate && canUseWork && <dialog ref={rotateDialog} className="rec-coordinates rec-rotate" aria-labelledby="rotate-title"
+          onCancel={e => { e.preventDefault(); setConfirmRotate(false); }}
+          onClick={e => { if (e.target === rotateDialog.current) setConfirmRotate(false); }}>
+          <form method="dialog" onSubmit={e => {
+            e.preventDefault();
+            setConfirmRotate(false);
+            rotateDrawing();
+          }}>
+            <h3 id="rotate-title">旋转图纸？</h3>
+            <p>将重置选框、图线和撤销记录。可先保存项目。</p>
+            <footer>
+              <button className="chip-btn" type="button" onClick={() => setConfirmRotate(false)}>取消</button>
+              <button type="submit" className="primary-btn">确认旋转</button>
+            </footer>
+          </form>
+        </dialog>}
         <label className="draft-speed">缩放
           <input type="range" min={0.4} max={2.5} step={0.1} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} disabled={!canUseWork} />
         </label>
@@ -708,7 +773,7 @@ export function RecognizePage() {
   );
 }
 
-async function decodeDrawing(file: File, signal: AbortSignal): Promise<HTMLImageElement> {
+async function decodeDrawing(file: Blob, signal: AbortSignal): Promise<HTMLImageElement> {
   signal.throwIfAborted();
   const url = URL.createObjectURL(file);
   const image = new Image();
@@ -745,7 +810,7 @@ function visionPreview(source: HTMLCanvasElement) {
 }
 
 function prepareDrawing(image: HTMLImageElement, rotation: number): DrawingWork {
-  const scale = Math.min(1, MAX_DIM / Math.max(image.naturalWidth, image.naturalHeight));
+  const scale = Math.min(1, MAX_DRAWING_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
   const w = Math.max(1, Math.round(image.naturalWidth * scale));
   const h = Math.max(1, Math.round(image.naturalHeight * scale));
   const swap = rotation === 90 || rotation === 270;

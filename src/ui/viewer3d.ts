@@ -10,6 +10,7 @@
  * 窗口缩放自适应；WebGL 上下文丢失回调（供 UI 降级到二维学习）。
  */
 import * as THREE from 'three';
+import { CREASE_ANGLE, displayGeometry } from './displayGeometry';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
@@ -35,7 +36,9 @@ const VIEW_DIRS: Record<ViewTarget, { dir: THREE.Vector3; up: THREE.Vector3 }> =
   left: { dir: new THREE.Vector3(-1, 0, 0), up: new THREE.Vector3(0, 0, 1) },
 };
 
-const CREASE_COS = Math.cos((25 * Math.PI) / 180);
+const CREASE_COS = Math.cos(CREASE_ANGLE);
+const BASE_FOV = 40;
+const TAN_HALF = Math.tan(BASE_FOV * Math.PI / 360);
 const AXIS_NAMES = ['X（长）', 'Y（宽）', 'Z（高）'];
 
 interface FaceGroup {
@@ -59,6 +62,8 @@ export class Viewer3D {
   private container: HTMLElement;
   private ro: ResizeObserver;
   private visibility?: IntersectionObserver;
+  private visible = true;
+  private suspended = false;
   private raf = 0;
   private disposed = false;
 
@@ -108,7 +113,7 @@ export class Viewer3D {
     container.appendChild(this.renderer.domElement);
     this.renderer.domElement.style.touchAction = 'none';
 
-    this.persp = new THREE.PerspectiveCamera(40, 1, 0.1, 10000);
+    this.persp = new THREE.PerspectiveCamera(BASE_FOV, 1, 0.1, 10000);
     this.persp.up.set(0, 0, 1);
     this.ortho = new THREE.OrthographicCamera(-50, 50, 50, -50, 0.1, 10000);
     this.ortho.up.set(0, 0, 1);
@@ -151,15 +156,24 @@ export class Viewer3D {
     } else {
       this.visibility = new IntersectionObserver(entries => {
         if (this.disposed) return;
-        if (entries[entries.length - 1].isIntersecting) {
-          if (!this.raf) this.loop();
-        } else {
-          cancelAnimationFrame(this.raf);
-          this.raf = 0;
-        }
+        this.visible = entries[entries.length - 1].isIntersecting;
+        this.syncLoop();
       });
       this.visibility.observe(container);
     }
+  }
+
+  setSuspended(suspended: boolean) {
+    this.suspended = suspended;
+    this.syncLoop();
+  }
+
+  private syncLoop() {
+    if (this.disposed) return;
+    if (!this.visible || this.suspended) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    } else if (!this.raf) this.loop();
   }
 
   private makeControls(cam: THREE.Camera): OrbitControls {
@@ -199,13 +213,16 @@ export class Viewer3D {
     const w = this.container.clientWidth || 1;
     const h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h, false);
-    this.persp.aspect = w / h;
-    this.persp.updateProjectionMatrix();
     const aspect = w / h;
-    this.ortho.left = -this.orthoHalfH * aspect;
-    this.ortho.right = this.orthoHalfH * aspect;
-    this.ortho.top = this.orthoHalfH;
-    this.ortho.bottom = -this.orthoHalfH;
+    // 保持用户的缩放，在纵向窄视口扩大垂直视野，给模型左右留出边距。
+    const adjust = Math.max(1, .86 / aspect);
+    this.persp.aspect = aspect;
+    this.persp.fov = 360 / Math.PI * Math.atan(TAN_HALF*adjust);
+    this.persp.updateProjectionMatrix();
+    this.ortho.left = -this.orthoHalfH * aspect * adjust;
+    this.ortho.right = this.orthoHalfH * aspect * adjust;
+    this.ortho.top = this.orthoHalfH * adjust;
+    this.ortho.bottom = -this.orthoHalfH * adjust;
     this.ortho.updateProjectionMatrix();
     for (const m of [...this.creaseMats, this.highlightMat, this.selMat]) m?.resolution.set(w, h);
   }
@@ -255,6 +272,7 @@ export class Viewer3D {
     this.creaseMats = [];
     if (this.solid) {
       this.modelGroup.remove(this.solid);
+      this.solid.geometry.dispose();
       this.solid = null;
     }
     this.solidMat?.dispose();
@@ -279,12 +297,13 @@ export class Viewer3D {
 
   setModel(mesh: SolidMesh, preserveView = false): void {
     const hadModel = this.solid !== null;
-    const oldOffset = this.camera.position.clone().sub(this.center);
+    this.cancelMotion();
+    const oldOffset = this.camera.position.clone().sub(this.controls.target);
     const oldUp = this.camera.up.clone();
     this.clearModel();
 
     this.solidMat = new THREE.MeshStandardMaterial({ color: 0xa8b8ce, metalness: 0.18, roughness: 0.48 });
-    this.solid = new THREE.Mesh(mesh.geometry, this.solidMat);
+    this.solid = new THREE.Mesh(displayGeometry(mesh.geometry), this.solidMat);
     this.modelGroup.add(this.solid);
     this.applyDisplayMode();
 
@@ -313,8 +332,8 @@ export class Viewer3D {
     const { min, max } = mesh.bbox;
     this.center.set((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
     const maxDim = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2], 1);
-    this.fitDistance = (mesh.scale / 2 / Math.tan((this.persp.fov * Math.PI) / 360)) * 1.35;
-    this.orthoHalfH = this.fitDistance * Math.tan((this.persp.fov * Math.PI) / 360);
+    this.fitDistance = (mesh.scale / 2 / TAN_HALF) * 1.35;
+    this.orthoHalfH = this.fitDistance * TAN_HALF;
     this.resize();
 
     this.grid = new THREE.GridHelper(maxDim * 3, 24, 0x9db4d0, 0xc9d6e6);
@@ -423,6 +442,7 @@ export class Viewer3D {
 
   setCameraMode(mode: CameraMode): void {
     if (mode === this.cameraMode) return;
+    this.cancelMotion();
     const target = this.controls.target.clone();
     const pos = this.camera.position.clone();
     const up = this.camera.up.clone();
@@ -430,9 +450,12 @@ export class Viewer3D {
     this.controls.dispose();
     if (mode === 'orthographic') {
       const dist = pos.distanceTo(target) || this.fitDistance;
-      this.orthoHalfH = dist * Math.tan((this.persp.fov * Math.PI) / 360);
+      this.orthoHalfH = dist * TAN_HALF;
+      this.ortho.zoom = 1;
       this.camera = this.ortho;
     } else {
+      const distance = this.orthoHalfH / (this.ortho.zoom * TAN_HALF);
+      pos.sub(target).setLength(distance).add(target);
       this.camera = this.persp;
     }
     this.camera.position.copy(pos);
@@ -467,10 +490,26 @@ export class Viewer3D {
     this.controls.autoRotate = on;
   }
 
+  /** 清除未结束的视角动画和 OrbitControls 残余平移/旋转量。 */
+  private cancelMotion() {
+    this.tween = null;
+    const { autoRotate, enableDamping } = this.controls;
+    this.controls.autoRotate = false;
+    this.controls.enableDamping = false;
+    this.controls.update();
+    this.controls.enableDamping = enableDamping;
+    this.controls.autoRotate = autoRotate;
+  }
+
   goToView(view: ViewTarget, animate = true): void {
+    this.cancelMotion();
+    this.controls.target.copy(this.center);
+    this.ortho.zoom = 1;
+    this.orthoHalfH = this.fitDistance * TAN_HALF;
+    this.resize();
     const { dir, up } = VIEW_DIRS[view];
     const toPos = this.center.clone().add(dir.clone().multiplyScalar(this.fitDistance));
-    if (!animate) {
+    if (!animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.camera.position.copy(toPos);
       this.camera.up.copy(up);
       this.camera.lookAt(this.center);

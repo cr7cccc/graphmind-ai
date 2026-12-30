@@ -25,6 +25,16 @@ export function readPoint(fields: CoordinateFields, width: number, height: numbe
   return { x, y };
 }
 
+/** Canvas 使用图像边界坐标，顺时针 90° 的映射为 (H-y, x)。
+ * 保留手动比例和两点距离。换框后总长估算必须重新确认。 */
+export function rotateCalibration(c: UploadCalibration, height: number): UploadCalibration {
+  const turn = ({ x,y }: CoordinateFields) => ({
+    x: y.trim() && Number.isFinite(Number(y)) ? String(Number((height - Number(y)).toFixed(12))) : '',
+    y: x,
+  });
+  return { ...c, a: turn(c.a), b: turn(c.b), estimateConfirmed: false };
+}
+
 export function readScale(c: UploadCalibration, width: number, height: number, frontWidth: number, L: string) {
   let mmPerPixel = 0;
   let error = '';
@@ -71,10 +81,10 @@ export function UploadCalibrationPanel({ calibration: c, width, height, scale, o
           <option value="manual">手动比例</option>
         </select>
       </label>
-      <label className="setting-row rec-manual"><span>比例 mm/px</span>
+      {c.method !== 'points' && <label className="setting-row rec-manual"><span>比例 mm/px</span>
         <input aria-label="手动比例 mm/px" value={c.manual} inputMode="decimal" placeholder="手动输入"
           onChange={(e) => onChange({ ...c, method: 'manual', manual: e.target.value })} />
-      </label>
+      </label>}
       {c.method === 'estimate' && <label className="check-row rec-estimate-confirm">
         <input type="checkbox" checked={c.estimateConfirmed} onChange={(e) => onChange({ ...c, estimateConfirmed: e.target.checked })} />
         主视框已对齐工件总长 L
@@ -93,7 +103,7 @@ export function UploadCalibrationPanel({ calibration: c, width, height, scale, o
           <input value={c.length} aria-label="已知长度 mm" inputMode="decimal" onChange={(e) => onChange({ ...c, length: e.target.value })} />
         </label>
       </>}
-      <p className={`panel-hint rec-scale-readout${c.method === 'manual' ? ' sr-only' : ''}`} role="status">{scale ? `${Number(scale.toPrecision(6))} mm/px` : '未确定'}</p>
+      <p className={`panel-hint rec-scale-readout${c.method === 'manual' ? ' sr-only' : ''}`} role="status">{scale ? `${Number(scale.toPrecision(6))} mm/px${c.method === 'estimate' && !c.estimateConfirmed ? ' · 待确认' : ''}` : '未确定'}</p>
       <p className="panel-hint rec-perspective">比例仅适用于无透视变形的图纸。</p>
     </div>
   );

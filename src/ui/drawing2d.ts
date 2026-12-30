@@ -77,7 +77,7 @@ export class DrawingView {
   private vb = { x: 0, y: 0, w: 100, h: 100 };
   private full = { x: 0, y: 0, w: 100, h: 100 };
   private pointers = new Map<number, { x: number; y: number }>();
-  private pinchDist = 0;
+  private press: Point2 | null = null;
   private moved = false;
   private unsubscribe: () => void = this.engine.onChange(() => this.applyProgress());
 
@@ -88,6 +88,10 @@ export class DrawingView {
   setDrawing(drawing: Drawing2D, opts: DrawOptions): void {
     this.pause();
     this.clearLinked();
+    const keepPosition = this.svg && this.allStrokes === drawing.strokes;
+    this.pointers.clear();
+    this.press = null;
+    this.moved = false;
     this.allStrokes = drawing.strokes;
     this.order = drawing.order
       .map((id) => drawing.strokes.find((s) => s.id === id)!)
@@ -97,7 +101,7 @@ export class DrawingView {
     const W = drawing.width;
     const H = drawing.height;
     this.full = { x: -4, y: -4, w: W + 8, h: H + 8 };
-    this.vb = { ...this.full };
+    if (!keepPosition) this.vb = { ...this.full };
 
     const svg = el('svg', { viewBox: `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`, role: 'img', 'aria-label': '标准三视图（第一角投影）' });
     svg.style.width = '100%';
@@ -368,12 +372,11 @@ export class DrawingView {
     this.svg?.setAttribute('viewBox', `${this.vb.x} ${this.vb.y} ${this.vb.w} ${this.vb.h}`);
   }
 
+  // getScreenCTM 同时包含视口留白、CSS 像素缩放和 SVG 的等比映射。
   private svgPoint(clientX: number, clientY: number): Point2 {
-    const rect = this.svg!.getBoundingClientRect();
-    return {
-      x: ((clientX - rect.left) / rect.width) * this.vb.w + this.vb.x,
-      y: ((clientY - rect.top) / rect.height) * this.vb.h + this.vb.y,
-    };
+    const ctm = this.svg!.getScreenCTM();
+    if (!ctm) return { x:this.vb.x + this.vb.w/2, y:this.vb.y + this.vb.h/2 };
+    return new DOMPoint(clientX,clientY).matrixTransform(ctm.inverse());
   }
 
   private zoomAt(px: number, py: number, factor: number): void {
@@ -405,47 +408,53 @@ export class DrawingView {
     }, { passive: false });
 
     svg.addEventListener('pointerdown', (e) => {
-      svg.setPointerCapture(e.pointerId);
-      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      this.moved = false;
-      if (this.pointers.size === 2) {
-        const [a, b] = [...this.pointers.values()];
-        this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
-      }
+      if (e.button !== 0 && e.button !== 1) return;
+      // 捕获最初的图线元素，让原生 click 仍能到达该笔画。
+      const target = e.target instanceof Element ? e.target : svg;
+      target.setPointerCapture(e.pointerId);
+      const p = { x:e.clientX, y:e.clientY };
+      if (!this.pointers.size) {
+        this.press = p;
+        this.moved = false;
+      } else this.moved = true;
+      this.pointers.set(e.pointerId,p);
       svg.style.cursor = 'grabbing';
     });
     svg.addEventListener('pointermove', (e) => {
-      if (!this.pointers.has(e.pointerId)) return;
-      const prev = this.pointers.get(e.pointerId)!;
-      const rect = svg.getBoundingClientRect();
-      if (this.pointers.size === 1) {
-        const dx = ((e.clientX - prev.x) / rect.width) * this.vb.w;
-        const dy = ((e.clientY - prev.y) / rect.height) * this.vb.h;
-        if (Math.abs(e.clientX - prev.x) + Math.abs(e.clientY - prev.y) > 2) this.moved = true;
-        this.vb.x -= dx;
-        this.vb.y -= dy;
-        this.applyViewBox();
-      } else if (this.pointers.size === 2) {
-        this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        const [a, b] = [...this.pointers.values()];
-        const dist = Math.hypot(a.x - b.x, a.y - b.y);
-        if (this.pinchDist > 0 && dist > 0) {
-          const mid = this.svgPoint((a.x + b.x) / 2, (a.y + b.y) / 2);
-          this.zoomAt(mid.x, mid.y, this.pinchDist / dist);
-          this.moved = true;
+      const prev = this.pointers.get(e.pointerId);
+      if (!prev) return;
+      const now = { x:e.clientX, y:e.clientY };
+      this.pointers.set(e.pointerId,now);
+      if (this.pointers.size > 2) return;
+      if (this.press && Math.hypot(now.x - this.press.x, now.y - this.press.y) > 3) this.moved = true;
+      const other = [...this.pointers.values()].find(p => p !== now);
+      const anchor = (p: Point2) => other
+        ? this.svgPoint((other.x+p.x)/2, (other.y+p.y)/2)
+        : this.svgPoint(p.x,p.y);
+      // 同一坐标变换下比较前后中点。双指缩放时也允许同步平移。
+      const from = anchor(prev), to = anchor(now);
+      this.vb.x += from.x - to.x;
+      this.vb.y += from.y - to.y;
+      if (other) {
+        const oldDist = Math.hypot(other.x-prev.x,other.y-prev.y);
+        const newDist = Math.hypot(other.x-now.x,other.y-now.y);
+        if (oldDist > 0 && newDist > 0) {
+          this.zoomAt(from.x, from.y, oldDist / newDist);
+          return;
         }
-        this.pinchDist = dist;
-        return;
       }
-      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this.applyViewBox();
     });
     const up = (e: PointerEvent) => {
-      this.pointers.delete(e.pointerId);
-      this.pinchDist = 0;
-      svg.style.cursor = 'grab';
+      if (!this.pointers.delete(e.pointerId)) return;
+      if (!this.pointers.size) {
+        this.press = null;
+        svg.style.cursor = 'grab';
+      }
     };
     svg.addEventListener('pointerup', up);
     svg.addEventListener('pointercancel', up);
+    svg.addEventListener('lostpointercapture', up);
     svg.addEventListener('dblclick', () => this.fit());
   }
 

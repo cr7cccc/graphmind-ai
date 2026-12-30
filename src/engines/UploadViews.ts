@@ -47,6 +47,14 @@ function extent(strokes: Stroke2D[]) {
     ? { x, y, w: right - x, h: bottom - y } : null;
 }
 
+// The detector rounds the crop origin to the nearest bitmap pixel. Only
+// allow that raster rounding, never silently translate or trim old edges.
+export function outsideRegion(line: UploadLine, region: Region | null) {
+  if (!region || !(region.w > 0 && region.h > 0)) return true;
+  return [line.a, line.b].some(p => !(p.x >= region.x - 0.5 && p.y >= region.y - 0.5 &&
+    p.x <= region.x + region.w + 0.5 && p.y <= region.y + region.h + 0.5));
+}
+
 export function buildUploadViews(combo: ViewCombo, regions: UploadRegions, lines: UploadLine[], scale: number): SolverInput['views'] {
   const views: SolverInput['views'] = {};
   const spans = { L: 0, W: 0, H: 0 };
@@ -57,6 +65,12 @@ export function buildUploadViews(combo: ViewCombo, regions: UploadRegions, lines
     const name = VIEW_META[v].title;
     const r = regions[v], selected = lines.filter(s => s.view === v);
     if (!r || !(r.w > 0 && r.h > 0)) throw new Error(`请重新框选${name}。`);
+    for (const line of selected) {
+      if (outsideRegion(line, r)) throw new Error(`${name} #${line.id} 在框外，请调整选框或校正图线。`);
+      if (Math.hypot(line.a.x - line.b.x, line.a.y - line.b.y) < 0.001) {
+        throw new Error(`${name} #${line.id} 端点重合，请校正图线。`);
+      }
+    }
     const pending = selected.filter(s => !s.confirmed);
     if (pending.length) throw new Error(`${name}还有 ${pending.length} 条线待确认。`);
     if (!selected.some(s => s.kind !== 'center')) throw new Error(`${name}缺少图线。`);
@@ -78,17 +92,20 @@ export function buildUploadViews(combo: ViewCombo, regions: UploadRegions, lines
 
 export type ReviewReference =
   | { status: 'empty' | 'invalid' }
+  | { status: 'outside'; id: number }
   | { status: 'pending'; count: number }
   | { status: 'ready'; graphic: ViewGraphic };
 
 /** The independent drawing may be missing edges: compare raw measured lines
  * without closing or rescaling them. Crop margins and centre marks are not ink. */
-export function reviewReference(view: ViewId, lines: UploadLine[], scale: number): ReviewReference {
+export function reviewReference(view: ViewId, lines: UploadLine[], scale: number, region?: Region | null): ReviewReference {
   const reference = lines.filter(s => s.view === view);
   const pending = reference.filter(s => !s.confirmed).length;
   if (pending) return { status: 'pending', count: pending };
   const ink = reference.filter(s => s.kind !== 'center');
   if (!ink.length) return { status: 'empty' };
+  const outside = region !== undefined && ink.find(line => outsideRegion(line, region));
+  if (outside) return { status: 'outside', id: outside.id };
   if (!Number.isFinite(scale) || scale <= 0) return { status: 'invalid' };
   const strokes = toMillimeters(ink, { x: 0, y: 0 }, scale);
   const box = extent(strokes);

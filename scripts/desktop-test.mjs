@@ -105,7 +105,29 @@ export async function createDesktopTest() {
 export async function clickLabel(page, label) {
   const item = await page.waitForFunction(text => [...document.querySelectorAll('main button')]
     .find(b => b.textContent.trim() === text && !b.disabled), {}, label);
-  await item.asElement().click();
+  // Finish any viewport movement before a real mouse press. Don't retry a
+  // submission or API click. Report a missed click separately from API timeouts.
+  const button = item.asElement();
+  await button.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }));
+  await page.waitForFunction(async el => {
+    const a = el.getBoundingClientRect();
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    const b = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return !el.disabled && a.left === b.left && a.top === b.top && el.contains(hit);
+  }, {timeout: 3500}, button);
+  const receipt = await button.evaluateHandle(el => {
+    const state = { clicked: false };
+    el.addEventListener('click', event => { state.clicked = event.isTrusted; }, {capture: true, once: true});
+    return state;
+  });
+  try {
+    await button.click();
+    assert.ok(await receipt.evaluate(state => state.clicked), 'Missed desktop click on ' + label);
+  } finally {
+    await receipt.dispose();
+    await item.dispose();
+  }
 }
 
 export async function waitUntil(check) {

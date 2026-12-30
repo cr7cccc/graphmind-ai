@@ -1,0 +1,170 @@
+.workbench-page .wb-quickbar .wb-unfold {
+  background: var(--site-accent);
+  color: var(--site-on-accent);
+  border-color: transparent;
+  box-shadow: inset 0 1px #ffffff38, 0 2px 8px #005eb625;
+}
+.workbench-page .wb-quickbar .wb-unfold:disabled { opacity: .55; }
+.workbench-page .wb-quickbar .chip-btn { min-height: 34px; white-space: nowrap; }
+@media (max-width: 1060px) { .workbench-page .wb-quick-hint { display: none; } }
+@media (max-width: 790px) {
+  .workbench-page .wb-quickbar { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; padding: 8px; }
+  .workbench-page .wb-quick-select { grid-column: 1/-1; }
+  .workbench-page .wb-quick-select select { width: 100%; max-width: none; min-height: 36px; }
+  .workbench-page .wb-quickbar .chip-btn { justify-content:center; padding: 6px 2px; min-height: 38px; font-size: 12px; }
+}
+@media (max-width: 422px) {
+  .workbench-page .wb-quickbar .glass-tool-icon { display:none; }
+}
+body:has(.unfold[open]) { overflow: hidden; }
+.unfold {
+  --v: #166bc4;
+  --h: #007960;
+  --w: #a35413;
+  --paper: #f9fbfe;
+  --ink: #1b2a40;
+  --grid: #77839821;
+  --grid-major: #77839819;
+  --radius: 23px;
+  width: min(1020px, calc(100vw - 40px));
+  max-width: none;
+  max-height: calc(100vh - 38px);
+  max-height: calc(100dvh - 38px);
+  padding: 0;
+  margin: auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid color-mix(in srgb, var(--site-border) 64%, white);
+  border-radius: var(--radius);
+  background: var(--site-surface);
+  color: var(--site-fg);
+  box-shadow: 0 24px 100px #0003, 0 6px 20px #0002, inset 0 1px #fff4;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme="dark"] .unfold {
+  --v: #81beff;
+  --h: #5adbbc;
+  --w: #ffb976;
+  --paper: #141a22;
+  --ink: #ecf1fc;
+  --grid: #a1bbd415;
+  --grid-major: #a1bbd417;
+  border-color: #ffffff34;
+}
+@supports ((backdrop-filter: blur(18px)) or (-webkit-backdrop-filter: blur(18px))) {
+  .unfold {
+    background: linear-gradient(135deg,#ffffff10, transparent 50%),
+      color-mix(in srgb, var(--site-surface) 89%, transparent);
+    backdrop-filter: blur(22px) saturate(145%);
+    -webkit-backdrop-filter: blur(22px) saturate(145%);
+  }
+}
+.unfold::backdrop { background: #03091470; }
+.unfold[open] { animation: unfold-in .18s ease-out; }
+@keyframes unfold-in { from { opacity: 0; transform: translateY(6px) scale(.988); } }
+@media (prefers-reduced-motion:reduce) { .unfold[open] { animation: none; } }
+.unfold button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--site-fg);
+  border: 0;
+  min-width: 38px;
+  min-height: 38px;
+  padding: 0;
+  cursor: pointer;
+}
+.unfold button:hover:not(:disabled) { background-color: color-mix(in srgb, var(--site-fg) 8%, transparent); }
+.unfold button:disabled { opacity:.32; cursor:default; }
+.unfold :is(button,input):focus-visible { outline: 3px solid var(--site-accent); outline-offset: 2px; }
+.unfold-titlebar { display:flex; gap:14px; align-items:center; min-height:62px; padding:10px 18px 10px 24px; }
+.unfold-titlebar h2 { font-size:19px; letter-spacing:-.02em; margin:0; white-space:nowrap; font-weight:650; }
+.unfold-titlebar span { font-size:13px; color:var(--site-muted); line-height:1.38; }
+.unfold-titlebar button { margin-left:auto; background:color-mix(in srgb, var(--site-fg) 5%, transparent); }
+.unfold-stage {
+  height: clamp(320px, calc(100vh - 216px), 680px);
+  height: clamp(320px, calc(100dvh - 216px), 680px);
+  display:flex;
+  flex-direction:column;
+  border-block:1px solid var(--site-border);
+  background-color: var(--paper);
+  background-image: linear-gradient(90deg,var(--grid) 1px,transparent 1px),
+    linear-gradient(var(--grid) 1px,transparent 1px),
+    linear-gradient(90deg,var(--grid-major) 1px,transparent 1px),
+    linear-gradient(var(--grid-major) 1px,transparent 1px);
+  background-size: 20px 20px,20px 20px,100px 100px,100px 100px;
+  background-position:center;
+  text-align:center;
+  color:var(--ink);
+}
+.unfold .front { color: var(--v); }
+.unfold .top { color: var(--h); }
+.unfold .left { color: var(--w); }
+.unfold-legend { display:flex; justify-content:center; align-items:center; gap:28px; padding:14px 4px 4px; font-size:13px; font-weight:600; }
+.unfold-legend span { display:inline-flex; align-items:center; white-space:nowrap; }
+.unfold-legend span::before { content:''; background:currentColor; display:block; width:7px; height:7px; margin-right:6px; border-radius:50%; }
+.unfold-legend b { font-weight:500; text-align:right; min-width:2.25em; }
+.unfold-scene { flex:1; min-height:0; position:relative; isolation:isolate; }
+.unfold-scene > svg, .unfold-solid, .unfold-solid canvas {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+  display:block;
+}
+.unfold-scene :is(rect, polygon, polyline, line, circle) { vector-effect:non-scaling-stroke; stroke-linejoin:round; }
+.unfold-paper { fill:currentColor; fill-opacity:.085; stroke:currentColor; stroke-width:1.2; stroke-opacity:.78; }
+.unfold [data-ink] { stroke:var(--ink); stroke-width:2.2; fill:none; stroke-linecap:round; }
+.unfold [data-type="hidden"] { stroke-dasharray:6 4; stroke-width:1.4; stroke-linecap:butt; }
+.unfold [data-type="center"] { stroke-dasharray:12 3 2 3; stroke-width:1.1; stroke-linecap:butt; }
+.unfold-guides polyline { stroke:var(--v); stroke-width:1.6; stroke-dasharray:6 4; fill:none; }
+.unfold-guides .miter { stroke:var(--w); stroke-dasharray:none; }
+.unfold-rays line { stroke:currentColor; stroke-width:1.6; stroke-dasharray:5 4; }
+.unfold-rays circle { fill:currentColor; stroke:var(--paper); stroke-width:1.4; }
+.unfold-caption { font-size:14px; font-weight:600; padding:4px 0 14px; }
+.unfold-fallback { font-size:12px; color:var(--site-muted); }
+.unfold-controls, .unfold-buttons, .unfold-links { display:flex; align-items:center; }
+.unfold-controls { padding:16px 22px; gap:20px; }
+.unfold-buttons { gap:4px; }
+.unfold .unfold-play, .unfold .unfold-play:hover:not(:disabled) { background:var(--site-accent); color:var(--site-on-accent); width:44px; height:44px; }
+.unfold .unfold-play:hover { filter:brightness(1.12); }
+.unfold-slider { accent-color:var(--site-accent); flex:1; height:36px; cursor:pointer; min-width:56px; margin:0; }
+.unfold-links { gap:6px; }
+.unfold-links button { flex-direction:column; gap:2px; min-width:82px; padding:6px 12px; border-radius:13px; font-size:13px; font-weight:600; }
+.unfold-links small { font-weight:400; color:var(--site-muted); font-size:12px; }
+.unfold-links button[aria-pressed=true] { background:color-mix(in srgb,var(--site-accent) 12%,transparent); color:var(--site-accent); }
+.unfold-links button[aria-pressed=true] small { color:inherit; }
+@media (max-width:735px) {
+  .unfold { width:calc(100vw - 20px); max-height:calc(100dvh - 20px); --radius:18px; }
+  .unfold-titlebar { padding:9px 12px 9px 16px; gap:10px; min-height:54px; }
+  .unfold-titlebar h2 { font-size:16px; }
+  .unfold-titlebar span { font-size:12px; }
+  .unfold-stage { height:clamp(268px,min(calc(100dvh - 210px),131vw),600px); }
+  .unfold-legend { gap:12px; font-size:12px; }
+  .unfold-legend span::before { margin-right:4px; width:6px; height:6px; }
+  .unfold-caption { font-size:13px; }
+  .unfold-controls { padding:10px 13px 13px; gap:9px; display:grid; grid-template-columns:auto minmax(0,1fr); }
+  .unfold-links { grid-column:1/-1; justify-content:space-between; gap:3px; }
+  .unfold-links button { flex:1; min-width:0; padding:5px 0; }
+  .unfold-buttons { gap:0; }
+  .unfold [data-ink] { stroke-width:1.65; }
+  .unfold [data-type=hidden] { stroke-width:1.2; stroke-dasharray:4 2; }
+  .unfold [data-type=center] { stroke-width:1; stroke-dasharray:8 2 1.5 2; }
+}
+@media (max-width:355px) {
+  .unfold-legend { font-size:11px; gap:8px; }
+  .unfold-titlebar span { font-size:11px; }
+  .unfold-controls { padding-inline:10px; }
+}
+@media (max-height:520px) and (min-width:580px) {
+  .unfold { max-height: calc(100dvh - 10px); width: calc(100vw - 14px); }
+  .unfold-titlebar { min-height:42px; padding:3px 12px; }
+  .unfold-controls { display:flex; padding:5px 10px; gap:8px; }
+  .unfold-links button { min-width:65px; padding:3px; }
+  .unfold-stage { height: max(180px, calc(100dvh - 120px)); }
+  .unfold-caption, .unfold-legend { padding:2px; font-size:11px; }
+}

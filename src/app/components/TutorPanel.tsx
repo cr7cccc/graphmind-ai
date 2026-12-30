@@ -1,6 +1,6 @@
 /** 教学助手使用已配置的文本 API，并在请求失败时使用本地规则。 */
 import { memo, useEffect, useRef, useState } from 'react';
-import { answerTutor, recommendedQuestions, type TutorContext } from '../../engines/TutorEngine';
+import { answerTutor, tutorPrompts, type TutorContext } from '../../engines/TutorEngine';
 import { Link } from 'react-router-dom';
 import { requestAi, useAi } from '../ai';
 
@@ -38,13 +38,13 @@ function TutorPanelImpl({ ctx, openFromNavigation }: { ctx: TutorContext | null;
     return () => { abortRef.current?.abort(); abortRef.current = null; };
   }, [ctx?.specId, ctx?.problemName, ctx?.targetView, ctx?.drawing]);
 
-  const send = (question: string, level = 1) => {
+  const send = (question: string, level = 1, fromDraft = true) => {
     if (!ctx || abortRef.current) return;
     const q = question.trim().slice(0, 2000);
     if (!q) return;
     const local = answerTutor(ctx, q, level);
     setMessages((m) => [...m, { role: 'user', text: q }]);
-    setInput('');
+    if (fromDraft) setInput('');
     setLastError(null);
     if (/提示/.test(q)) setHintLevel((l) => Math.min(3, l + 1));
     if (!textReady) {
@@ -97,7 +97,7 @@ function TutorPanelImpl({ ctx, openFromNavigation }: { ctx: TutorContext | null;
     abortRef.current?.abort();
   };
 
-  const rec = ctx ? recommendedQuestions(ctx) : [];
+  const rec = ctx ? tutorPrompts(ctx) : [];
 
   return (
     <section className={`card tutor-panel glass-surface glass-tutor${open ? ' open' : ''}`} data-glass-light>
@@ -120,8 +120,10 @@ function TutorPanelImpl({ ctx, openFromNavigation }: { ctx: TutorContext | null;
             {lastError && <span role="alert" className="tutor-err">（{lastError.message}）</span>}
           </p>
           <div className="tutor-rec">
-            {rec.map((r) => (
-              <button key={r} className="chip-btn" type="button" disabled={loading || !ctx} onClick={() => send(r, /提示/.test(r) ? hintLevel : 1)}>{r}</button>
+            {rec.map(({ label, question, wide }) => (
+              <button key={question} className={'chip-btn' + (wide ? ' wide' : '')} type="button"
+                title={question} aria-label={label + '，' + question} disabled={loading || !ctx}
+                onClick={() => send(question, /提示/.test(question) ? hintLevel : 1, false)}>{label}</button>
             ))}
           </div>
           <div className="tutor-history" ref={listRef} role="log" aria-label="对话历史">
@@ -139,7 +141,7 @@ function TutorPanelImpl({ ctx, openFromNavigation }: { ctx: TutorContext | null;
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229 && !e.repeat) send(input); }}
-              placeholder="这一步为什么画虚线？"
+              maxLength={2000} placeholder="这一步为什么画虚线？"
               aria-label="教学助手输入"
               disabled={!ctx}
             />

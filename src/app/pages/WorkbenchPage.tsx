@@ -21,11 +21,13 @@ const ModelViewer = lazy(() => import('../components/ModelViewer'));
 import { DrawingPanel } from '../components/DrawingPanel';
 import { StepsBar } from '../components/StepsBar';
 import { DraftPlayer } from '../components/DraftPlayer';
+import { UnfoldDialog } from '../components/UnfoldDialog';
 import { TutorPanel } from '../components/TutorPanel';
 import { buildDraftPlan, type DraftPlan } from '../../core/draftplan';
 import type { TutorContext } from '../../engines/TutorEngine';
 import type { DraftStep } from '../../core/draftplan';
 import { useStore, useToast } from '../store';
+import { usePaneNavigation } from '../usePaneNavigation';
 
 type LeftTab = 'problem' | 'notes' | 'source' | 'reconstruct';
 
@@ -34,6 +36,7 @@ const VIEW_NAME: Record<string, string> = { front: '主视图', top: '俯视图'
 export function WorkbenchPage() {
   const { state, spec, bundle, building, buildError, lesson, dispatch, retry } = useStore();
   const { push } = useToast();
+  const navigation = usePaneNavigation();
 
   const [tab, setTab] = useState<LeftTab>('problem');
   const [playing, setPlaying] = useState(false);
@@ -43,11 +46,13 @@ export function WorkbenchPage() {
   const [hoverStroke, setHoverStroke] = useState<Stroke2D | null>(null);
   const [selftestRows, setSelftestRows] = useState<{ name: string; pass: boolean; detail: string }[] | null>(null);
   const [solveResult, setSolveResult] = useState<SolveResult | null>(null);
+  const [unfolding, setUnfolding] = useState(false);
   const [solving, setSolving] = useState(false);
   const solveTimer = useRef(0);
   useLayoutEffect(() => {
     setSolveResult(null);
     setSelftestRows(null);
+    setUnfolding(false);
     setSolving(false);
     setHoverStroke(null);
     setActiveStroke(null);
@@ -247,7 +252,7 @@ export function WorkbenchPage() {
     setSelftestRows(results);
     const passed = results.filter((r) => r.pass).length;
     storage.recordSelfTest(passed, results.length);
-    push(`几何自检：${passed}/${results.length} 项通过`);
+    push(`几何自检 ${passed}/${results.length} 项通过`);
   }, [bundle, push]);
 
   const runSolve = useCallback(() => {
@@ -290,7 +295,7 @@ export function WorkbenchPage() {
     const ops = bundle.mesh.operations;
     try {
       await navigator.clipboard.writeText(JSON.stringify({ spec: spec.id, name: spec.name, params: bundle.params, operations: ops }, null, 2));
-      push('几何数据源 JSON 已复制');
+      push('已复制几何 JSON');
     } catch {
       push('复制失败：浏览器未授权剪贴板');
     }
@@ -330,7 +335,7 @@ export function WorkbenchPage() {
 
   return (
     <div className={`page workbench-page${fullscreen ? ' fullscreen-mode' : ''}`} data-pane={mobilePane}>
-      <nav className="wb-section-nav glass-surface glass-toolstrip" aria-label="工作台功能">
+      <nav ref={navigation} className="wb-section-nav glass-surface glass-toolstrip" aria-label="工作台功能">
         {workbenchSections.map(({ id, pane, label }) => (
           <Link key={id} to={{ search, hash: '#' + id }} className={`seg-btn${mobilePane === pane ? ' on' : ''}`}
             aria-current={mobilePane === pane ? 'location' : undefined}>
@@ -349,10 +354,15 @@ export function WorkbenchPage() {
           </select>
         </label>
         <button className="chip-btn" type="button" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen((o) => !o)}><ToolIcon name="sidebar" />{sidebarOpen ? '收起侧栏' : '展开侧栏'}</button>
-        <button className="chip-btn" type="button" aria-pressed={fullscreen} onClick={() => setFullscreen((f) => !f)}><ToolIcon name="expand" />{fullscreen ? '退出全屏 (Esc)' : '全屏学习 (F)'}</button>
+        <button className="chip-btn" type="button" aria-pressed={fullscreen} onClick={() => setFullscreen((f) => !f)}><ToolIcon name="expand" />{fullscreen ? '退出全屏' : '全屏学习'}</button>
         <button className="chip-btn" type="button" aria-haspopup="dialog" onClick={() => setShowOnboard(true)}><ToolIcon name="help" />使用引导</button>
+        <button className="chip-btn wb-unfold" type="button" aria-haspopup="dialog" disabled={!bundle}
+          onClick={() => { drawViewRef.current?.pause(); setUnfolding(true); }}>
+          <ToolIcon name="unfold" />投影展开
+        </button>
         <span className="wb-quick-hint">空格 播放/暂停 · F 全屏 · Esc 退出</span>
       </div>
+      {unfolding && bundle && <UnfoldDialog bundle={bundle} onDismiss={() => setUnfolding(false)} />}
       {showOnboard && (
         <dialog className="wb-guide" ref={guide} aria-labelledby="guide-title" aria-describedby="guide-tips"
           onCancel={event => { event.preventDefault(); closeGuide(); }}
@@ -467,11 +477,11 @@ export function WorkbenchPage() {
               <div className="source-head">
                 <h2 className="panel-title">统一几何数据源</h2>
                 <div className="source-actions">
-                  <button className="ghost-btn small" type="button" onClick={runSelfTestNow} disabled={!bundle}>运行几何自检</button>
+                  <button className="ghost-btn small" type="button" onClick={runSelfTestNow} disabled={!bundle} aria-label="运行几何自检" title="运行几何自检">自检</button>
                   <button className="ghost-btn small" type="button" onClick={copySource} disabled={!bundle}>复制 JSON</button>
                 </div>
               </div>
-              <p className="panel-hint">模型、投影和教学共用一份几何数据。</p>
+              <p className="panel-hint">投影与教学共用当前模型。</p>
               {bundle && (
                 <div className="source-stats">
                   <span className="stat">三角面 <b>{bundle.drawing.stats.triangles}</b></span>
@@ -502,15 +512,12 @@ export function WorkbenchPage() {
 
           {tab === 'reconstruct' && (
             <section className="tabpane active" role="tabpanel" aria-label="读图反求">
-              <div className="source-head">
-                <h2 className="panel-title">读图反求（受限题型）</h2>
-                <span className="dev-badge">开发中<span className="dev-tag">受限</span></span>
-              </div>
+              <h2 className="panel-title">读图反求</h2>
               <p className="panel-hint">
-                由主、俯视图反求模型。支持直棱柱、阶梯体、矩形切割体和开槽圆柱。
+                由主、俯视图还原模型。限直棱柱、阶梯体、矩形切割体和开槽圆柱。
               </p>
               <button className="primary-btn" type="button" onClick={runSolve} disabled={!bundle || solving}>
-                {solving ? '求解中…' : '对当前图样运行反求'}
+                {solving ? '求解中…' : '反求模型'}
               </button>
               {bundle && solveResult && (
                 <div className="solve-result">
@@ -581,6 +588,7 @@ export function WorkbenchPage() {
           <ModelViewer
             mesh={bundle?.mesh ?? null}
             preserveView={preserveView}
+            suspended={unfolding}
             displayMode={displayMode}
             cameraMode={cameraMode}
             gridVisible={showGrid}
@@ -723,6 +731,7 @@ export function WorkbenchPage() {
           onTargetView={setDraftTarget}
           onActiveStep={setDraftStep}
           autoPlay={demoAuto}
+          suspended={unfolding}
           plan={draftPlan}
         />
       </section>
@@ -740,6 +749,7 @@ const workbenchSections = [
 ] as const;
 
 const toolPaths = {
+  unfold: 'M3 3h9v9H3zM12 3h9v9h-9M3 12v9h9v-9M16 16h5v5m0-5-5 5',
   sidebar: 'M3 4.5h18v15H3zM9 4.5v15',
   expand: 'M9 4H4v5m11-5h5v5m0 6v5h-5m-6 0H4v-5',
   help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-2.3-11a2.4 2.4 0 1 1 3.7 2c-.9.55-1.4.9-1.4 2m0 2.6h.01',

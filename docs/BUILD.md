@@ -2,6 +2,23 @@
 
 运行 `npm ci` 安装依赖，运行 `npm run dev` 启动开发服务器。发布前运行 `npm run typecheck`、`npm test` 和 `npm run build`。
 
+## v1.0.11 专项验证
+
+在仓库根目录启动 `npm run dev`，另开终端运行 `node scripts/verify-viewer.mjs http://127.0.0.1:5173` 检查三维视角、法线和画面边界。以下脚本在生产构建与打包桌面端均可运行。浏览器默认使用本机 Edge，需要时可指定 `CHROME_PATH`。
+
+启动 `npm run preview` 后，在新终端执行以下命令。桌面运行路径取自新 EXE 解压的运行时。桌面回归使用临时用户目录和回环模拟服务，无需真实密钥。
+
+```powershell
+$runtime = 'C:\path\to\runtime\electron.exe'
+foreach ($suite in 'unfold','canvas','touch','editing','project','tutor','workbench') {
+    node "scripts/verify-$suite.mjs" http://127.0.0.1:4173
+    if ($LASTEXITCODE) { throw "$suite Edge failed" }
+    node "scripts/verify-$suite.mjs" desktop $runtime
+    if ($LASTEXITCODE) { throw "$suite desktop failed" }
+}
+node scripts/verify-offline-desktop.mjs $runtime
+```
+
 ## 第三视图与工作台回归
 
 运行 `npm run preview` 后，在另一个终端用本机 Edge 验证。桌面测试使用免安装版首次启动时解压出的 `electron.exe`，会创建临时用户目录和本机模拟 API。

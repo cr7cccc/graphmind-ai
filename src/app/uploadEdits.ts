@@ -1,18 +1,32 @@
-import type { UploadLine } from '../engines/UploadViews';
+import type { Region, UploadLine, UploadRegions } from '../engines/UploadViews';
+import type { ViewId } from '../core/types';
 
-type History = { lines: UploadLine[]; undo: UploadLine[][]; redo: UploadLine[][] };
-export const emptyEdits = (): History => ({ lines: [], undo: [], redo: [] });
+type Revision = { lines: UploadLine[]; regions: UploadRegions };
+type History = Revision & { undo: Revision[]; redo: Revision[] };
+export const emptyEdits = (regions: UploadRegions = { front: null, top: null, left: null }, lines: UploadLine[] = []): History =>
+  ({ lines, regions, undo: [], redo: [] });
 
-export function editLines(previous: History, lines: UploadLine[], continueDrag = false): History {
-  return { lines, undo: continueDrag ? previous.undo : [...previous.undo.slice(-79), previous.lines], redo: [] };
+const revision = ({ lines, regions }: Revision): Revision => ({ lines, regions });
+
+function edit(previous: History, next: Revision, continued: boolean): History {
+  const undo = continued ? previous.undo : [...previous.undo.slice(-79), revision(previous)];
+  return { ...next, undo, redo: [] };
+}
+
+export function editLines(previous: History, lines: UploadLine[], continued = false): History {
+  return edit(previous, { lines, regions: previous.regions }, continued);
+}
+
+export function editRegion(previous: History, view: ViewId, box: Region, continued = false): History {
+  return edit(previous, { lines: previous.lines, regions: { ...previous.regions, [view]: box } }, continued);
 }
 
 export function stepEdits(previous: History, action: 'undo' | 'redo'): History {
   const list = previous[action];
   if (!list.length) return previous;
   const other = action === 'undo' ? 'redo' : 'undo';
-  return { ...previous, lines: list[list.length - 1], [action]: list.slice(0, -1),
-    [other]: [...previous[other], previous.lines] };
+  return { ...previous, ...list[list.length - 1], [action]: list.slice(0, -1),
+    [other]: [...previous[other], revision(previous)] };
 }
 
 export type LineFields = Pick<UploadLine, 'view' | 'kind'> & { ax: string; ay: string; bx: string; by: string };

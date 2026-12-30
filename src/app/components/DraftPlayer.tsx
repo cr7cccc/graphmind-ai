@@ -16,11 +16,12 @@ interface Props {
   onTargetView: (v: ViewId) => void;
   onActiveStep: (s: DraftStep | null) => void;
   autoPlay?: boolean;
+  suspended?: boolean;
   /** 阶段13：外部传入已计算的绘图计划，避免同一 drawing 重复构建 */
   plan?: DraftPlan | null;
 }
 
-function DraftPlayerImpl({ drawing, targetView, onTargetView, onActiveStep, autoPlay, plan: planProp }: Props) {
+function DraftPlayerImpl({ drawing, targetView, onTargetView, onActiveStep, autoPlay, suspended, plan: planProp }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<DraftView | null>(null);
   const cbRef = useRef(onActiveStep);
@@ -69,12 +70,13 @@ function DraftPlayerImpl({ drawing, targetView, onTargetView, onActiveStep, auto
 
   const playedPlan = useRef<unknown>(null);
   useEffect(() => {
+    if (suspended) { viewRef.current?.pause(); return; }
     if (autoPlay && plan && viewRef.current && playedPlan.current !== plan) {
       playedPlan.current = plan;
       viewRef.current.engine.reset();
       viewRef.current.play();
     }
-  }, [autoPlay, plan]);
+  }, [autoPlay, plan, suspended]);
 
   const v = () => viewRef.current;
 
