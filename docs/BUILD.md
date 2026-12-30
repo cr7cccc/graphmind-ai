@@ -2,6 +2,15 @@
 
 运行 `npm ci` 安装依赖，运行 `npm run dev` 启动开发服务器。发布前运行 `npm run typecheck`、`npm test` 和 `npm run build`。
 
+## 第三视图与工作台回归
+
+运行 `npm run preview` 后，在另一个终端用本机 Edge 验证。桌面测试使用免安装版首次启动时解压出的 `electron.exe`，会创建临时用户目录和本机模拟 API。
+
+```powershell
+node scripts/verify-review.mjs http://127.0.0.1:4173
+node scripts/verify-review.mjs desktop 'C:\path\to\runtime\electron.exe'
+```
+
 ## Windows 构建
 
 准备解压后的 Electron 45.0.0 Windows x64 运行时，以及 PowerShell、Node.js、Python 和 .NET Framework 编译器。从仓库根目录运行：

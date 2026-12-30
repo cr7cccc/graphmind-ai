@@ -5,12 +5,12 @@ import { BANK } from '../../engines/ProblemBank';
 
 const Preview = lazy(() => import('./HomePreview'));
 const features = [
-  ['二维工程图智能识别', '上传线稿，在网格画布上核对和校正识别出的图线。', '/recognize', '试试识别', 'recognize'],
-  ['三视图自动补全', '选取两张已知视图，核对通过重投影检验的第三视图候选。', '/solver', '补全三视图', 'solver'],
-  ['三维模型实时生成', '调整尺寸，从不同角度观察模型和投影如何同步变化。', '/workbench#model', '打开三维模型', 'model'],
-  ['逐笔绘制动画', '沿着基准、轮廓和隐藏线的顺序，看懂每一笔如何落下。', '/workbench#draft', '观看逐笔动画', 'draft'],
-  ['AI 工程制图助手', '围绕当前模型和绘制步骤提问，由本地规则给出几何依据。', '/workbench#tutor', '打开助教', 'tutor'],
-  ['智能练习与错误纠正', '亲手补画第三视图，逐线检查漏画、错画和线型。', '/practice', '开始绘图练习', 'practice'],
+  ['图纸识别与校正', '上传线稿，逐条校正图线。', '/recognize', '试试识别', 'recognize'],
+  ['三视图自动补全', '两图求解，用第三图核对差异。', '/solver', '补全三视图', 'solver'],
+  ['三维建模', '调整尺寸，模型与投影同步变化。', '/workbench#model', '打开三维模型', 'model'],
+  ['逐笔绘制动画', '从基准到虚线，跟着一步步画。', '/workbench#draft', '观看逐笔动画', 'draft'],
+  ['AI 助教', '问清每一步的画法与依据。', '/workbench#tutor', '打开助教', 'tutor'],
+  ['绘图练习', '补画第三视图，逐线查错。', '/practice', '开始绘图练习', 'practice'],
 ] as const;
 
 export function HomePage() {
@@ -37,7 +37,7 @@ export function HomePage() {
         <div className="hero-text">
           <p className="hero-brand">GraphMind AI · 智绘</p>
           <h2>让工程制图，<br className="hero-break" />变得直观而简单。</h2>
-          <p className="hero-sub">从二维工程图到三维空间，从第一笔绘制到完整理解。用交互模型、逐笔动画和 AI 助教掌握工程制图。</p>
+          <p className="hero-sub">转动模型，看懂三视图。跟着 AI 助教逐笔学制图。</p>
           <div className="hero-actions">
             <Link className="primary-btn glass-surface glass-action glass-accent" data-glass-light to="/workbench">立即开始</Link>
             <a className="ghost-btn glass-surface glass-action" data-glass-light href="#features">探索核心功能</a>
@@ -66,7 +66,7 @@ export function HomePage() {
       <section className="home-library">
         <div>
           <h3>从一道题开始。</h3>
-          <p>{ALL_MODEL_LIBRARY.length} 个教学模型 · {BANK.length} 道工程制图例题</p>
+          <p>{ALL_MODEL_LIBRARY.length} 个教学模型 · {BANK.length} 道例题</p>
         </div>
         <Link className="ghost-btn" to="/problems">浏览完整题库</Link>
         <div className="case-grid">

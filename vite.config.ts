@@ -24,5 +24,8 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
+    // Electron stages hundreds of files under the repo. On Windows the
+    // dev watcher can race with their creation or removal during packaging.
+    watch: { ignored: ['**/.release-work/**', '**/releases/**'] },
   },
 });

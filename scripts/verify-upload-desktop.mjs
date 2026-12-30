@@ -24,6 +24,7 @@ try {
       await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.4);
       await page.mouse.up();
       await clickLabel(page, '提交判题');
+      await page.waitForFunction(() => !!localStorage.getItem('gm-draw-history'));
       previousRecord = await page.evaluate(() => localStorage.getItem('gm-draw-history'));
       assert.equal(JSON.parse(previousRecord)[0].problemId, 'GM-06');
     });

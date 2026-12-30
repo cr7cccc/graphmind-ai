@@ -103,13 +103,13 @@ function AboutDialog({ onDismiss }: { onDismiss: () => void }) {
         if (e.key === 'Tab') { e.preventDefault(); closeButton.current?.focus(); }
       }}>
         <h2>关于 GraphMind AI</h2>
-        <p><strong>智绘 · 智能工程图学教学平台</strong>，面向工程图学（画法几何）课程的交互式学习工作台。</p>
+        <p>智绘 · 工程制图与三视图学习</p>
         <ul>
-          <li><strong>统一几何数据源</strong>：三维网格、标准三视图、逐笔动画与标准答案由同一几何内核生成，参数修改全链路同步。</li>
-          <li><strong>数学正确的投影</strong>：第一角投影（GB），BVH 射线可见性判定区分粗实线与虚线，长对正 / 高平齐 / 宽相等由坐标映射保证。</li>
-          <li><strong>逐笔动画 + 3D 联动</strong>：每一笔图线可回溯到三维棱线，双向高亮。</li>
+          <li>转动模型，对照第一角投影。</li>
+          <li>逐笔学制图，定位对应棱线。</li>
+          <li>用两图求解，用第三图复核。</li>
         </ul>
-        <p className="about-meta">版本 {APP_VERSION} · React + Three.js + TypeScript · 学习记录保存在本机</p>
+        <p className="about-meta">版本 {APP_VERSION} · 学习记录保存在本机</p>
         <div className="modal-actions">
           <button className="primary-btn" type="button" ref={closeButton} onClick={close}>关闭</button>
         </div>
@@ -220,7 +220,11 @@ export function App() {
               )}
             </svg>
           </button>
-          <button ref={aboutButton} className="ghost-btn" type="button" onClick={() => { setMenuOpen(false); setAboutOpen(true); }}>关于</button>
+          <button ref={aboutButton} className="ghost-btn nav-about" aria-label="关于" type="button" onClick={() => { setMenuOpen(false); setAboutOpen(true); }}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-9v.3" />
+            </svg><span>关于</span>
+          </button>
           <NavLink className="primary-btn nav-start glass-surface glass-action glass-accent" data-glass-light to="/workbench">开始使用</NavLink>
         </div>
       </header>
@@ -245,8 +249,8 @@ export function App() {
       </main>
 
       <footer className="footer">
-        <span>GraphMind AI · 2026 Qoder 高校创造力大赛 · StudyHack 学习科研赛道</span>
-        <span className="footer-note">图线遵循 GB/T 17450 线型约定 · 第一角投影</span>
+        <span>GraphMind AI · 智绘</span>
+        <span className="footer-note">第一角投影 · GB/T 17450 线型</span>
       </footer>
 
       {aboutOpen && <AboutDialog onDismiss={() => { setAboutOpen(false); aboutButton.current?.focus(); }} />}

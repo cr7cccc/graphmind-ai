@@ -44,6 +44,15 @@ export function WorkbenchPage() {
   const [selftestRows, setSelftestRows] = useState<{ name: string; pass: boolean; detail: string }[] | null>(null);
   const [solveResult, setSolveResult] = useState<SolveResult | null>(null);
   const [solving, setSolving] = useState(false);
+  const solveTimer = useRef(0);
+  useLayoutEffect(() => {
+    setSolveResult(null);
+    setSelftestRows(null);
+    setSolving(false);
+    setHoverStroke(null);
+    setActiveStroke(null);
+    return () => window.clearTimeout(solveTimer.current);
+  }, [bundle, state.problemId]);
   const [displayMode, setDisplayMode] = useState<DisplayMode>('solid');
   const [cameraMode, setCameraMode] = useState<CameraMode>('perspective');
   const [showGrid, setShowGrid] = useState(true);
@@ -60,6 +69,10 @@ export function WorkbenchPage() {
   });
   const guide = useRef<HTMLDialogElement>(null);
   const modelList = useRef<HTMLDivElement>(null);
+  const [modelQuery, setModelQuery] = useState('');
+  const query = modelQuery.trim().toLowerCase();
+  const models = query ? ALL_MODEL_LIBRARY.filter(m =>
+    [m.name, m.id, m.description].some(text => text.toLowerCase().includes(query))) : ALL_MODEL_LIBRARY;
   const { hash, key, search } = useLocation();
   const navigate = useNavigate();
   const sectionHash = hash || (isDemo ? '#draft' : '');
@@ -83,7 +96,7 @@ export function WorkbenchPage() {
     if (item.left < bounds.left || item.right > bounds.right) {
       list.scrollLeft += item.left - bounds.left;
     }
-  }, [sidebarOpen, state.specId, tab]);
+  }, [sidebarOpen, state.specId, tab, query]);
 
   // 题目入口：/workbench?problem=GM-05（题库/练习/记录页跳转携带），载入题面、参数与目标视图
   useEffect(() => {
@@ -240,7 +253,8 @@ export function WorkbenchPage() {
   const runSolve = useCallback(() => {
     if (!bundle) return;
     setSolving(true);
-    window.setTimeout(() => {
+    setSolveResult(null);
+    solveTimer.current = window.setTimeout(() => {
       try {
         setSolveResult(solveFromDrawing(bundle.drawing));
       } catch (err) {
@@ -253,6 +267,7 @@ export function WorkbenchPage() {
   }, [bundle, push]);
 
   const exportSVG = useCallback(() => {
+    if (!bundle) return;
     const svg = drawViewRef.current?.exportSVG() ?? '';
     if (!svg) {
       push('暂无可导出的图样');
@@ -268,7 +283,7 @@ export function WorkbenchPage() {
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 4000);
     push('已导出标准三视图 SVG（GB 线型）');
-  }, [spec.name, push]);
+  }, [bundle, spec.name, push]);
 
   const copySource = useCallback(async () => {
     if (!bundle) return;
@@ -326,7 +341,10 @@ export function WorkbenchPage() {
       <div className="wb-quickbar glass-surface glass-toolstrip" data-glass-light>
         <label className="wb-quick-select">
           <span className="sr-only">快速切换题目</span>
-          <select value={state.specId} onChange={(e) => dispatch({ type: 'select-model', specId: e.target.value })} aria-label="快速切换题目">
+          <select value={state.specId} onChange={(e) => {
+            setModelQuery('');
+            dispatch({ type: 'select-model', specId: e.target.value });
+          }} aria-label="快速切换题目">
             {ALL_MODEL_LIBRARY.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
         </label>
@@ -342,9 +360,9 @@ export function WorkbenchPage() {
           <div className="about-dialog-panel onboard-panel glass-surface glass-dialog" data-glass-light>
             <h3 id="guide-title">三步开始学习</h3>
             <ol className="onboard-list" id="guide-tips">
-              <li><b>选择模型</b>，用上方的下拉菜单切换零件，也可以从题库载入例题。</li>
-              <li><b>观察投影</b>，旋转三维模型，对照主、俯、左视图。在“逐笔教学”中逐步查看画法。</li>
-              <li><b>自己补图</b>，进入“练习中心”画出第三视图，提交后逐条定位错误。</li>
+              <li><b>选模型</b>，或从题库载入例题。</li>
+              <li><b>看投影</b>，转动模型，对照三视图。</li>
+              <li><b>练补图</b>，先看逐笔教学，再到练习中心试画。</li>
             </ol>
             <div className="modal-actions">
               <button className="primary-btn" type="button" onClick={dismissOnboard}>开始学习</button>
@@ -381,28 +399,43 @@ export function WorkbenchPage() {
                   <p className="panel-hint">{brief.task}</p>
                   {brief.problemId.startsWith('GM-') && (
                     <p className="panel-hint">
-                      <Link className="text-link" to={`/practice?problem=${brief.problemId}`}>到绘图练习亲手画这道题 →</Link>
+                      <Link className="text-link" to={`/practice?problem=${brief.problemId}`}>练习这道题 →</Link>
                     </p>
                   )}
                 </div>
               ) : (
-                <p className="panel-hint">未从题库载入例题。可在左侧模型库自由探索，或前往<Link to="/problems" className="text-link">题库</Link>选择例题。</p>
+                <Link to="/problems" className="text-link wb-bank-link">从题库载入 →</Link>
               )}
 
-              <h2 className="panel-title">模型库</h2>
+              <h2 className="panel-title wb-library">模型库 <span aria-live="polite">{models.length}</span></h2>
+              <input type="search" className="model-search" aria-label="搜索模型" placeholder="搜索模型" maxLength={80}
+                value={modelQuery} onChange={e => setModelQuery(e.target.value)}
+                onKeyDown={e => {
+                  if (e.nativeEvent.isComposing) return;
+                  if (e.key === 'Escape' && modelQuery) {
+                    e.preventDefault();
+                    setModelQuery('');
+                  } else if (e.key === 'Enter' && query && models.length) {
+                    e.preventDefault();
+                    const model = models.find(m => m.name === query || m.id === query) ?? models[0];
+                    dispatch({ type: 'select-model', specId: model.id });
+                  }
+                }} />
+              {!models.length && <p className="empty-state" role="status">未找到模型</p>}
               <div className="model-list" ref={modelList} role="group" aria-label="教学模型列表">
-                {ALL_MODEL_LIBRARY.map((m) => (
+                {models.map((m) => (
                   <button
                     key={m.id}
                     className={`model-card${m.id === state.specId ? ' active' : ''}`}
                     aria-pressed={m.id === state.specId}
+                    title={m.description}
                     type="button"
                     onClick={() => dispatch({ type: 'select-model', specId: m.id })}
                   >
                     <span className="m-cat"><svg className="m-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 20 7.5v9L12 21l-8-4.5v-9Z" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M4 7.5 12 12l8-4.5M12 12v9" fill="none" stroke="currentColor" strokeWidth="1.2" /></svg></span>
                     <span className="m-body">
                       <span className="m-name">{m.name} <span className="m-dots">{'★'.repeat(m.difficulty)}</span></span>
-                      <span className="m-desc">{m.description}</span>
+                      {m.id === state.specId && <span className="m-desc">{m.description}</span>}
                     </span>
                   </button>
                 ))}
@@ -434,11 +467,11 @@ export function WorkbenchPage() {
               <div className="source-head">
                 <h2 className="panel-title">统一几何数据源</h2>
                 <div className="source-actions">
-                  <button className="ghost-btn small" type="button" onClick={runSelfTestNow}>运行几何自检</button>
-                  <button className="ghost-btn small" type="button" onClick={copySource}>复制 JSON</button>
+                  <button className="ghost-btn small" type="button" onClick={runSelfTestNow} disabled={!bundle}>运行几何自检</button>
+                  <button className="ghost-btn small" type="button" onClick={copySource} disabled={!bundle}>复制 JSON</button>
                 </div>
               </div>
-              <p className="panel-hint">3D 网格、三视图、动画笔画与讲解步骤均由同一份运算序列生成。</p>
+              <p className="panel-hint">模型、投影和教学共用一份几何数据。</p>
               {bundle && (
                 <div className="source-stats">
                   <span className="stat">三角面 <b>{bundle.drawing.stats.triangles}</b></span>
@@ -448,7 +481,7 @@ export function WorkbenchPage() {
                   <span className="stat">中心线 <b>{bundle.drawing.stats.centerStrokes}</b> 笔</span>
                 </div>
               )}
-              {selftestRows && (
+              {bundle && selftestRows && (
                 <div className="selftest" role="status">
                   {selftestRows.map((r, i) => (
                     <div className={`st-row ${r.pass ? 'pass' : 'fail'}`} key={i}>
@@ -474,14 +507,12 @@ export function WorkbenchPage() {
                 <span className="dev-badge">开发中<span className="dev-tag">受限</span></span>
               </div>
               <p className="panel-hint">
-                已知主视图 + 俯视图，反求候选三维模型。当前支持第一版边界内的题型
-                （轴对齐直棱柱、三级阶梯体、矩形切割体、开槽圆柱），求解基于真实几何重建验证；
-                任意复杂曲面/机械零件重建为后续阶段能力。
+                由主、俯视图反求模型。支持直棱柱、阶梯体、矩形切割体和开槽圆柱。
               </p>
               <button className="primary-btn" type="button" onClick={runSolve} disabled={!bundle || solving}>
                 {solving ? '求解中…' : '对当前图样运行反求'}
               </button>
-              {solveResult && (
+              {bundle && solveResult && (
                 <div className="solve-result">
                   <AiAnalysis label="AI 解释求解结果" subject={solveResult} build={() => ({
                     feature: 'solver',
@@ -569,13 +600,13 @@ export function WorkbenchPage() {
               <button className="ghost-btn small" type="button" onClick={() => { viewerRef.current?.clearSelection(); setPickInfo(null); }}>清除</button>
             </div>
           )}
-          <div className="viewer-hint">拖动旋转 · 滚轮/双指捏合缩放 · 右键/双指平移 · 单击选面 · Shift+单击选棱 · 右下角为方向指示器（X 长 / Y 宽 / Z 高）</div>
+          <div className="viewer-hint">拖动旋转 · 滚轮缩放 · 右键平移 · 单击选面 · Shift 选棱</div>
         </section>
 
         {/* ---------- 右：二维投影 ---------- */}
         <section className="card drawing-card" id="drawing">
           <div className="card-head">
-            <h2>标准三视图 <span className="sub">同一几何源自动生成</span></h2>
+            <h2>标准三视图</h2>
             <div className="tool-group" role="group" aria-label="图样显示控制">
               {([
                 ['showHidden', '虚线'],
@@ -599,7 +630,7 @@ export function WorkbenchPage() {
               <button className="chip-btn" type="button" onClick={() => drawViewRef.current?.fit()} aria-label="适配窗口">适配</button>
               <button className="chip-btn" type="button" onClick={() => drawViewRef.current?.zoomIn()} aria-label="放大">＋</button>
               <button className="chip-btn" type="button" onClick={() => { drawViewRef.current?.pause(); drawViewRef.current?.seek01(1); }}>完整图样</button>
-              <button className="chip-btn" type="button" onClick={exportSVG}>导出 SVG</button>
+              <button className="chip-btn" type="button" onClick={exportSVG} disabled={!bundle}>导出 SVG</button>
             </div>
           </div>
           <DrawingPanel
@@ -654,7 +685,7 @@ export function WorkbenchPage() {
                   <h2 className="panel-title">参数化探索</h2>
                   <button className="ghost-btn small" type="button" onClick={() => dispatch({ type: 'reset-params' })}>恢复默认</button>
                 </div>
-                <p className="panel-hint">拖动滑杆，三维模型、三视图、逐笔动画与教学步骤同步重建。</p>
+                <p className="panel-hint">拖动滑杆，同步更新模型与投影。</p>
                 {spec.params.map((p) => {
                   const max = p.clampMax ? Math.min(p.max, p.clampMax(state.params)) : p.max;
                   return (
@@ -684,7 +715,7 @@ export function WorkbenchPage() {
       {/* ---------- 阶段07：逐笔制图动画（第三视图） ---------- */}
       <section className="card draft-card" id="draft" tabIndex={-1} aria-label="逐笔制图动画">
         <div className="card-head">
-          <h2>逐笔制图动画 <span className="sub">跟着一步一步画出第三视图</span></h2>
+          <h2>逐笔制图动画</h2>
         </div>
         <DraftPlayer
           drawing={bundle?.drawing ?? null}

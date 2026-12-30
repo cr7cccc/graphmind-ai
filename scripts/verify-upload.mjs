@@ -91,8 +91,17 @@ async function waitForScale(page, value) {
 }
 
 async function dragOnDrawing(page, start, end) {
-  const a = await imagePoint(page, ...start);
-  const b = await imagePoint(page, ...end);
+  // Sticky previews can move when scrolled into view a second time. Read
+  // both points from the same on-screen rectangle for a single gesture.
+  const [a, b] = await page.$eval('.rec-canvas', (canvas, points) => {
+    canvas.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    const box = canvas.getBoundingClientRect();
+    return points.map(([px, py]) => {
+      const x = box.x + box.width * px / canvas.width, y = box.y + box.height * py / canvas.height;
+      if (document.elementFromPoint(x, y) !== canvas) throw new Error('Canvas obscured during drag');
+      return { x, y };
+    });
+  }, [start, end]);
   await page.mouse.move(a.x, a.y);
   await page.mouse.down();
   await page.mouse.move(b.x, b.y, { steps: 4 });
@@ -230,6 +239,10 @@ export async function verifyUploadRegression(page, check) {
   await selectTool(page, '移动端点');
   await dragOnDrawing(page, [40, 40], [46, 41]);
   await assertStale(page);
+  const moved = await page.$eval('.rec-overlay line[stroke-width="3.5"]', line =>
+    [1, 2].map(k => [Number(line.getAttribute('x' + k)), Number(line.getAttribute('y' + k))]));
+  assert.ok(moved.some(([x, y]) => Math.abs(x - 46) < 0.01 && Math.abs(y - 41) < 0.01),
+    'drag must end at the requested image pixel despite result invalidation: ' + JSON.stringify(moved));
   const dirty = await page.waitForSelector('.rec-seg.uncertain input[type=checkbox]');
   assert.equal(await dirty.evaluate(el => el.checked), false);
   const before = await workerCalls();

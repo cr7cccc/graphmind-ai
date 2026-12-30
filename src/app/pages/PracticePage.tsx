@@ -302,7 +302,7 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
           <h2>绘图练习</h2>
           <p className="page-sub">补画{VIEW_NAME[problem.targetView]} · {problem.dims}</p>
           {problem.insufficient && <p className="practice-boundary">主视图不能确定宽度。本次按示例宽度 {problem.params.W} mm、贯通缺口练习。</p>}
-          {problem.silhouetteOnly && <p className="practice-boundary">仅给出外轮廓，存在多解。判分时会对照已验证的候选。</p>}
+          {problem.silhouetteOnly && <p className="practice-boundary">仅知外轮廓，按已验证的多解判分。</p>}
         </div>
       </div>
 
@@ -345,7 +345,7 @@ function PracticeRound({ round, start }: { round: Round; start: StartRound }) {
               <button className="primary-btn small" type="button" onClick={submit} disabled={segs.length === 0 || !!draft || !!pending}>提交判题</button>
               <CoordinateEntry type={lineType} width={W} height={H} add={seg => pushSegs([...segs, seg])} />
             </div>
-            {pending && <p className="panel-hint" role="status">正在验证候选，完成后自动判题。改图或换题会取消本次提交。</p>}
+            {pending && <p className="panel-hint" role="status">正在验证，完成后自动判题。改图或换题将取消。</p>}
             {submission && !reference && <p role="alert" className="tutor-err">判分参考图不完整，请重新提交判题。</p>}
             {save === 'history-failed' && <p role="alert" className="tutor-err">本次评分有效，但记录未能保存到本机。请检查存储空间或权限后再次提交。</p>}
             {save === 'progress-failed' && <p role="alert" className="tutor-err">作答已保存，最高分未能保存。请检查本机存储后再次提交。</p>}

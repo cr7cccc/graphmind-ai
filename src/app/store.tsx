@@ -162,7 +162,7 @@ const REBUILD_DEBOUNCE_MS = 140;
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, initialState);
-  const [bundle, setBundle] = useState<GeometryBundle | null>(null);
+  const [built, setBuilt] = useState<GeometryBundle | null>(null);
   const [building, setBuilding] = useState(true);
   const [buildError, setBuildError] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);
@@ -186,10 +186,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     rebuildTimer.current = window.setTimeout(() => {
       try {
         const next = GeometryEngine.buildBundle(spec, state.params);
-        setBundle(next);
+        setBuilt(next);
         setBuildError(null);
       } catch (err) {
-        setBundle(null);
+        setBuilt(null);
         setBuildError(err instanceof Error ? err.message : String(err));
       } finally {
         setBuilding(false);
@@ -199,17 +199,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spec, paramsKey, retryToken]);
 
-  // 模型切换资源释放：旧 bundle 的 GPU 几何在新 bundle 提交后释放。
+  // 选择和滑杆先于重建 effect 生效。只向操作和教学提供与当前输入一致的几何。
+  const bundle = useMemo(() => {
+    if (building || !built || built.specId !== spec.id) return null;
+    const keys = Object.keys(state.params);
+    if (keys.length !== Object.keys(built.params).length ||
+        keys.some(k => built.params[k] !== state.params[k])) return null;
+    return built;
+  }, [building, built, spec.id, state.params]);
+
+  // 等新几何接管画布后才释放旧模型，避免重建期间闪烁。
   // 子组件（ModelViewer.setModel）的 effect 先于本 effect 执行，不会消费已释放几何。
   const prevBundleRef = useRef<GeometryBundle | null>(null);
   useEffect(() => {
     const prev = prevBundleRef.current;
-    prevBundleRef.current = bundle;
-    if (prev && prev !== bundle) {
+    prevBundleRef.current = built;
+    if (prev && prev !== built) {
       prev.mesh.geometry.dispose();
       prev.mesh.bvhGeometry.dispose();
     }
-  }, [bundle]);
+  }, [built]);
 
   const retry = useCallback(() => setRetryToken((v) => v + 1), []);
 

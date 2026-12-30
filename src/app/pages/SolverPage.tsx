@@ -20,14 +20,8 @@ import { explainSolver, type SolverContext } from '../aiGeometry';
 import { useStore, useToast } from '../store';
 import './SolverPage.css';
 
-const STATUS_LABEL: Record<SolverOutcome['status'], string> = {
-  unique: '唯一验证候选',
-  multiple: '多解（两视图不足）',
-  contradiction: '输入矛盾',
-  insufficient: '信息不足',
-  unsupported: '超出支持范围',
-  timeout: '搜索超时/超预算',
-};
+import { SolverSummary } from '../components/SolverSummary';
+import { ThirdViewReview } from '../components/ThirdViewReview';
 
 const initialInput = {
   combo: 'front-top' as ViewCombo,
@@ -51,6 +45,7 @@ export function SolverPage() {
   const { combo, sourceId, cell, dimL, dimW, dimH, allowCurved, reqSlot, reqHole, reqStep, maxCand, maxMs } = input;
   const [result, setResult] = useState<{ input: SolverContext; outcome: SolverOutcome } | null>(null);
   const outcome = result?.outcome;
+  const [showReview, setShowReview] = useState(false);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [cancelNote, setCancelNote] = useState('');
@@ -70,6 +65,7 @@ export function SolverPage() {
     handle?.cancel();
     if (handle || outcome) setCancelNote('输入已修改，请重新求解');
     setRunning(false);
+    setShowReview(false);
     setResult(null);
     setInput((previous) => ({ ...previous, [key]: value }));
   };
@@ -97,6 +93,7 @@ export function SolverPage() {
       return;
     }
     setRunning(true);
+    setShowReview(false);
     setResult(null);
     setProgress(0);
     progressRef.current = 0;
@@ -149,7 +146,7 @@ export function SolverPage() {
       <div className="page-head">
         <div>
           <h2>第三视图求解</h2>
-          <p className="page-sub">选择两个已知视图，只展示通过重投影验证的候选。</p>
+          <p className="page-sub">由两视图求解，再用原模型复核。</p>
         </div>
       </div>
 
@@ -176,7 +173,7 @@ export function SolverPage() {
               {[5, 10, 20].map((c) => <option key={c} value={c}>{c} mm</option>)}
             </select>
           </label>
-          <h3 className="panel-title">补充尺寸（可选，mm）</h3>
+          <h3 className="panel-title">尺寸（mm，可选）</h3>
           <div className="solver-dims">
             {(['dimL', 'dimW', 'dimH'] as const).map((k, i) => (
               <label key={k}>{['长 L', '宽 W', '高 H'][i]}
@@ -200,9 +197,9 @@ export function SolverPage() {
               }}>查看结果 ↓</button>
             )}
           </div>
-          <h3 className="panel-title">几何特征约束</h3>
+          <h3 className="panel-title">特征</h3>
           <div className="solver-features">
-          <label className="check-row"><input type="checkbox" checked={allowCurved} onChange={(e) => changeInput('allowCurved', e.target.checked)} />允许曲面候选（圆柱/圆锥/球/开槽圆柱/圆孔）</label>
+          <label className="check-row"><input type="checkbox" checked={allowCurved} onChange={(e) => changeInput('allowCurved', e.target.checked)} />允许曲面候选</label>
           <label className="check-row"><input type="checkbox" checked={reqSlot} onChange={(e) => changeInput('reqSlot', e.target.checked)} />必须含槽/缺口</label>
           <label className="check-row"><input type="checkbox" checked={reqHole} onChange={(e) => changeInput('reqHole', e.target.checked)} />必须含孔</label>
           <label className="check-row"><input type="checkbox" checked={reqStep} onChange={(e) => changeInput('reqStep', e.target.checked)} />必须含阶梯</label>
@@ -233,21 +230,16 @@ export function SolverPage() {
         <section className="card solver-results" ref={resultsRef} tabIndex={-1} aria-labelledby="solver-results-title">
           <h3 className="panel-title" id="solver-results-title">求解结果</h3>
           {result && !running && <AiAnalysis label="AI 解释求解结果" subject={result} build={() => explainSolver(result.outcome, result.input)} />}
-          {!outcome && !running && <p className="empty-state" role="status">{cancelNote || `点击“求解${viewName[missing]}”开始搜索。若有多个候选，可叠图比较它们的差异。`}</p>}
-          {running && <p className="empty-state">正在建立投影约束、构造视觉壳并逐候选重投影验证…（{handleRef.current?.mode === 'main' ? '本环境无 Worker，已在主线程按预算求解' : '后台线程求解，页面可继续操作'}；已评估 {progress} 个候选，可随时取消）</p>}
+          {!outcome && !running && <p className="empty-state" role="status">{cancelNote || `点击“求解${viewName[missing]}”开始。`}</p>}
+          {running && <p className="empty-state">{handleRef.current?.mode === 'main' ? '主线程求解' : '后台线程求解'} · 已评估 {progress} 个候选</p>}
           {outcome && (
             <>
-              <div className={`solve-banner ${outcome.status}`} role="status">
-                <b>{STATUS_LABEL[outcome.status]}</b>
-                <p>{outcome.message}</p>
-                <span className="solve-meta">
-                  已评估 {outcome.searched} 候选 · 耗时 {outcome.elapsedMs} ms · 视觉壳 {outcome.hullCells} 单元 ·
-                  包围盒 {outcome.bbox.L.toFixed(0)}×{outcome.bbox.W.toFixed(0)}×{outcome.bbox.H.toFixed(0)} mm ·
-                  {outcome.exhausted ? '搜索已穷尽' : '搜索未穷尽（结论限已搜索范围）'}
-                </span>
-              </div>
-              {outcome.status === 'multiple' && (
-                <p className="panel-hint">缩小范围：补充总体尺寸、勾选几何特征约束、或减小网格步长后重新求解；也可载入候选到工作台对照第三视图。</p>
+              <SolverSummary outcome={outcome} />
+              {sourceDrawing && !!outcome.candidates.length && (
+                <details className="solver-proof" onToggle={e => setShowReview(e.currentTarget.open)}>
+                  <summary>用原模型复核{viewName[missing]}</summary>
+                  {showReview && <ThirdViewReview outcome={outcome} source="原模型" reference={{ status: 'ready', graphic: extractView(sourceDrawing, missing) }} />}
+                </details>
               )}
               <CandidateComparison candidates={outcome.candidates} />
               <div className="solver-cands">
@@ -270,7 +262,7 @@ export function SolverPage() {
                         载入工作台对照 →
                       </button>
                     ) : (
-                      <span className="panel-hint">网格候选仅供对照（不可直接参数化加载）</span>
+                      <span className="panel-hint">网格候选仅供对照</span>
                     )}
                   </article>
                 ))}

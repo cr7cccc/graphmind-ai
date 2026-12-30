@@ -23,12 +23,15 @@ await page.goto(new URL('/recognize', origin).href, { waitUntil: 'networkidle0',
 const upload = async (file) => {
   const input = await page.$('input[type=file]');
   await input.uploadFile(path.join(FIX, file));
-  await sleep(900);
+  await page.waitForFunction(name =>
+    document.querySelector('.rec-status')?.textContent.includes(name) ||
+    !!document.querySelector('.rec-recovery [role=alert]'), { timeout: 15000 }, file);
 };
 const segCount = () => page.evaluate(() => document.querySelectorAll('.rec-seg').length);
 const recognize = async () => {
   await page.evaluate(() => [...document.querySelectorAll('.rec-toolbar button')].find((b) => b.textContent === '识别候选').click());
-  await sleep(1500);
+  await page.waitForFunction(() => document.querySelector('.rec-status')?.textContent.includes('识别完成') ||
+    !!document.querySelector('.rec-error'), { timeout: 12000 });
 };
 
 // 1 清晰扫描图

@@ -50,7 +50,7 @@ export function AiAnalysis({ label, mode = 'text', subject, build }: {
         {busy && <button className="chip-btn" type="button" onClick={() => controller.current?.abort()}>取消 AI 请求</button>}
         {!ready && <Link className="text-link" to="/ai-settings">配置{mode === 'vision' ? '视觉' : '文本'}模型</Link>}
       </div>
-      {mode === 'vision' && <p className="panel-hint">点击分析后会把当前缩放后的图片发送给已配置的服务。</p>}
+      {mode === 'vision' && <p className="panel-hint">点击后将发送当前图片预览和校正参数。</p>}
       {busy && <p className="panel-hint glass-processing" role="status">正在等待模型回复…</p>}
       {error && <p className="tutor-err" role="alert">{error}</p>}
       {result && <div className="ai-result" role="status"><strong>AI 辅助建议</strong><p>{result}</p></div>}

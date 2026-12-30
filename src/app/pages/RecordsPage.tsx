@@ -73,7 +73,7 @@ function DrawingHistory() {
         <span><b>{records.length}</b> 次提交</span>
       </div>}
       {records.length === 0 ? (!unreadable && !skipped &&
-        <p className="empty-state">画一张第三视图并提交判题，即可在这里查看得分和错因。</p>) :
+        <p className="empty-state">提交练习后可查看得分和错因。</p>) :
         <table className="history-table" aria-label="最近十二次绘图练习">
           <thead><tr><th>题目</th><th>得分</th><th>错因</th><th>操作</th></tr></thead>
           <tbody>{records.slice(0, 12).map((r, i) => {
@@ -198,7 +198,7 @@ export function RecordsPage() {
     <div className="page-head">
       <div className="page-title">
         <h2>学习记录</h2>
-        <p>保存在本机，离线时也能查看和复练。</p>
+        <p>记录保存在本机，可离线复练。</p>
       </div>
       <Link className="primary-btn" to="/problems">进入题库</Link>
     </div>

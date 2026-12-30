@@ -9,36 +9,28 @@
  * 自动识别使用本地确定性 CV。用户可主动将缩放预览交给已配置的视觉模型获取校正建议。
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { binarize, otsu, recognize, type BinaryImage, type DetectedSegment } from '../../core/imagecv';
+import { binarize, otsu, recognize, type BinaryImage } from '../../core/imagecv';
 import { COMBO_META, type SolverOutcome, type SolverConstraints, type ViewCombo } from '../../engines/ThirdViewSolver';
-import { assembleUploadContours } from '../../engines/UploadContours';
+import { choosePair, buildUploadViews, reviewReference, sameSolverLines, type PairChoice, type Region, type UploadLine as Seg } from '../../engines/UploadViews';
+import { editLines, emptyEdits, stepEdits } from '../uploadEdits';
+import { exampleDrawing } from '../exampleDrawing';
+import { UploadLineList } from '../components/UploadLineList';
+import { UploadOverlay } from '../components/UploadOverlay';
+import { ThirdViewReview } from '../components/ThirdViewReview';
+import { SolverSummary } from '../components/SolverSummary';
 import { runSolver, SOLVER_CANCELLED, type SolverHandle } from '../solverRunner';
 import type { ViewId } from '../../core/types';
-import type { ViewGraphic } from '../../core/exercise';
 import { MiniView } from '../components/MiniView';
 import { CandidateComparison } from '../components/CandidateComparison';
 import { AiAnalysis } from '../components/AiAnalysis';
 import { explainSolver, type SolverContext } from '../aiGeometry';
-import { calibrationNames, emptyCalibration, readPoint, readScale, UploadCalibrationPanel, type UploadCalibration } from '../components/UploadCalibration';
+import { calibrationNames, emptyCalibration, readScale, UploadCalibrationPanel, type UploadCalibration } from '../components/UploadCalibration';
 import { useAi } from '../ai';
 import './RecognizePage.css';
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_DIM = 1200;
 const ACCEPT = ['image/png', 'image/jpeg', 'image/webp'];
-
-interface Seg extends DetectedSegment {
-  id: number;
-  view: ViewId;
-  confirmed: boolean;
-}
-
-interface Region {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
 
 interface DrawingWork {
   image: HTMLImageElement;
@@ -61,9 +53,14 @@ export function RecognizePage() {
   const [dragging, setDragging] = useState(false);
   const canUseWork = work !== null && uploadPhase === 'ready';
   const [zoom, setZoom] = useState(1);
+  const [showInk, setShowInk] = useState(true);
   const [regions, setRegions] = useState<Record<ViewId, Region | null>>({ front: null, top: null, left: null });
   const [regionEdit, setRegionEdit] = useState<ViewId>('front');
-  const [segs, setSegs] = useState<Seg[]>([]);
+  const [history, setHistory] = useState(emptyEdits);
+  const segs = history.lines;
+  const [pairChoice, setPairChoice] = useState<PairChoice>('auto');
+  const combo = choosePair(pairChoice, segs);
+  const [drawingKey, setDrawingKey] = useState(0);
   const [mode, setMode] = useState<Mode>('inspect');
   const [selected, setSelected] = useState<number | null>(null);
   const [dims, setDims] = useState({ L: '', W: '', H: '' });
@@ -81,6 +78,14 @@ export function RecognizePage() {
   const fileInput = useRef<HTMLInputElement>(null);
   const uploadButton = useRef<HTMLButtonElement>(null);
   const uploadAlert = useRef<HTMLDivElement>(null);
+  const errorAlert = useRef<HTMLDivElement>(null);
+  const revealError = () => {
+    const alert = errorAlert.current;
+    if (!alert) return;
+    alert.focus({ preventScroll: true });
+    alert.scrollIntoView({ block: 'center', behavior: 'instant' });
+  };
+  useLayoutEffect(() => { if (error) revealError(); }, [error]);
   useLayoutEffect(() => {
     // A late error may arrive while the user is at the bottom of the old
     // result. Reveal the failure, but leave reusing a drawing to the user.
@@ -100,8 +105,22 @@ export function RecognizePage() {
   const visionSubject = useMemo(() => ({ work, regions, dims, segs, calibration }), [work, regions, dims, segs, calibration]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const dragRef = useRef<{ kind: 'region' | 'move'; start: { x: number; y: number }; segId?: number; end?: 'a' | 'b' } | null>(null);
-  const addPending = useRef<{ x: number; y: number } | null>(null);
+  const dragRef = useRef<{
+    kind: 'region' | 'move'; pointerId: number; rect: DOMRect; changed?: boolean;
+    start: { x: number; y: number }; segId?: number; end?: 'a' | 'b';
+  } | null>(null);
+  const [dragHeight, setDragHeight] = useState<number>();
+  const startDrag = (gesture: NonNullable<typeof dragRef.current>) => {
+    // Invalidating the old result shortens the page. Keep the scroll position
+    // available until pointer-up and use a single transform for the whole drag.
+    setDragHeight(canvasRef.current?.closest<HTMLElement>('.recognize-page')?.offsetHeight);
+    dragRef.current = gesture;
+  };
+  const endDrag = () => {
+    dragRef.current = null;
+    setDragHeight(undefined);
+  };
+  const [lineStart, setLineStart] = useState<{ x: number; y: number } | null>(null);
   const nextId = useRef(1);
 
   const invalidateInput = () => {
@@ -117,10 +136,28 @@ export function RecognizePage() {
     setResult(null);
   };
 
+  const applyEdits = (next: typeof history) => {
+    if (next === history) return;
+    const independent = combo && choosePair(pairChoice, next.lines) === combo && sameSolverLines(combo, segs, next.lines);
+    if (!independent || recognizeTimer.current !== null) invalidateInput();
+    else setError(null);
+    setLineStart(null);
+    setHistory(next);
+    setShowInk(true);
+    if (!next.lines.some(s => s.id === selected)) setSelected(null);
+  };
+  const changeLines = (lines: Seg[], continued = false) => applyEdits(editLines(history, lines, continued));
+  const stepHistory = (action: 'undo' | 'redo') => {
+    if (!canUseWork || readRef.current || dragRef.current) return;
+    if (lineStart) { setLineStart(null); return; }
+    applyEdits(stepEdits(history, action));
+  };
+
   const changeCalibration = (next: UploadCalibration) => {
     invalidateInput();
     setCalibration(next);
     if (next.method !== 'points' && mode === 'calibrate') setMode('inspect');
+    if (status === '已选两点，请填已知长度。' && (next.method !== 'points' || next.length)) setStatus('');
   };
 
   const stopDrawingTasks = () => {
@@ -129,20 +166,25 @@ export function RecognizePage() {
     handle?.cancel();
     if (recognizeTimer.current !== null) window.clearTimeout(recognizeTimer.current);
     recognizeTimer.current = null;
-    dragRef.current = null;
-    addPending.current = null;
+    endDrag();
+    setLineStart(null);
     setBusy(false);
   };
 
   const replaceWork = (next: DrawingWork) => {
     const { w, h } = next.bin;
     setWork(next);
+    setShowInk(true);
     setRegions({
       front: { x: w * 0.05, y: h * 0.05, w: w * 0.42, h: h * 0.42 },
       top: { x: w * 0.05, y: h * 0.52, w: w * 0.42, h: h * 0.42 },
       left: { x: w * 0.53, y: h * 0.05, w: w * 0.42, h: h * 0.42 },
     });
-    setSegs([]);
+    setHistory(emptyEdits());
+    setDrawingKey(n => n + 1);
+    setPairChoice('auto');
+    setMode('inspect');
+    setRegionEdit('front');
     setSelected(null);
     setNotes([]);
     setResult(null);
@@ -152,7 +194,7 @@ export function RecognizePage() {
     nextId.current = 1;
   };
 
-  const onFile = async (file: File) => {
+  const onFile = async (source: File | 'example') => {
     readRef.current?.abort();
     const read = new AbortController();
     readRef.current = read;
@@ -162,18 +204,20 @@ export function RecognizePage() {
     setError(null);
     setStatus('读取图片…');
     try {
+      const sample = source === 'example' ? await exampleDrawing() : null;
+      if (read.signal.aborted || readRef.current !== read) return;
+      const file = source === 'example' ? sample!.file : source;
       if (!ACCEPT.includes(file.type)) throw new Error(`格式不支持：${file.type || file.name}。仅接受 JPG / PNG / WebP。`);
       if (file.size > MAX_BYTES) throw new Error(`图片体积 ${(file.size / 1024 / 1024).toFixed(1)} MB 超过 8 MB 限制，请压缩后重试。`);
       const image = await decodeDrawing(file, read.signal);
       if (read.signal.aborted || readRef.current !== read) return;
       const next = prepareDrawing(image, 0);
       replaceWork(next);
+      if (sample) setCalibration({ ...emptyCalibration, method: 'manual', manual: String(sample.scale) });
       setDims({ L: '', W: '', H: '' });
       setZoom(1);
-      setRegionEdit('front');
-      setMode('inspect');
       setUploadPhase('ready');
-      setStatus(`图片已载入：${file.name}`);
+      setStatus(`已载入 · ${file.name}`);
     } catch (failure) {
       if (read.signal.aborted || readRef.current !== read) return;
       setUploadPhase({ failed: failure instanceof Error ? failure.message : String(failure) });
@@ -189,156 +233,110 @@ export function RecognizePage() {
       const next = prepareDrawing(work.image, (work.rotation + 90) % 360);
       stopDrawingTasks();
       replaceWork(next);
-      setStatus('图纸已旋转，请重新标定并核对视图区。');
+      setStatus('已旋转，请重新标定。');
       setError(null);
     } catch (failure) {
       setError(`旋转失败：${failure instanceof Error ? failure.message : String(failure)}`);
     }
   };
 
-  // 绘制叠加
-  useEffect(() => {
+  useLayoutEffect(() => {
     const cv = canvasRef.current;
     if (!cv || !work) return;
-    const dpr = 1;
-    cv.width = work.bin.w * dpr;
-    cv.height = work.bin.h * dpr;
-    const ctx = cv.getContext('2d');
-    if (!ctx) return;
-    ctx.drawImage(work.canvas, 0, 0);
-    // 区域
-    (Object.keys(regions) as ViewId[]).forEach((v) => {
-      const r = regions[v];
-      if (!r) return;
-      ctx.strokeStyle = v === regionEdit ? '#3b6fd4' : '#9db4d0';
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([6, 4]);
-      ctx.strokeRect(r.x, r.y, r.w, r.h);
-      ctx.setLineDash([]);
-      ctx.fillStyle = '#3b6fd4';
-      ctx.font = '12px sans-serif';
-      ctx.fillText(VIEW_LABEL[v], r.x + 4, r.y + 14);
-    });
-    // 线段
-    for (const s of segs) {
-      ctx.strokeStyle = !s.confirmed ? '#d0453c' : s.kind === 'dashed' ? '#d9822b' : s.kind === 'center' ? '#7f9cc4' : '#2f9e63';
-      ctx.lineWidth = s.id === selected ? 3 : 2;
-      ctx.setLineDash(s.kind === 'dashed' ? [6, 4] : s.kind === 'center' ? [14, 5, 3, 5] : []);
-      ctx.beginPath();
-      ctx.moveTo(s.a.x, s.a.y);
-      ctx.lineTo(s.b.x, s.b.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = ctx.strokeStyle;
-      for (const p of [s.a, s.b]) {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, s.id === selected ? 4 : 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    if (calibration.method === 'points') {
-      const points = [calibration.a, calibration.b].map((fields) => readPoint(fields, cv.width, cv.height));
-      const [a, b] = points;
-      ctx.strokeStyle = '#0057a8';
-      ctx.fillStyle = '#0057a8';
-      ctx.lineWidth = 2;
-      if (a && b) {
-        ctx.setLineDash([4, 3]);
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      points.forEach((p, i) => {
-        if (!p) return;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 4, 0, 2 * Math.PI);
-        ctx.fill();
-        ctx.fillText(i === 0 ? 'A' : 'B', p.x + 5, p.y - 5);
-      });
-    }
-  }, [work, regions, segs, selected, regionEdit, calibration]);
+    cv.width = work.bin.w;
+    cv.height = work.bin.h;
+    cv.getContext('2d')?.drawImage(work.canvas, 0, 0);
+    cv.closest('.rec-canvas-wrap')?.scrollTo({ left: 0, top: 0 });
+  }, [work]);
 
-  const toImage = (e: React.PointerEvent): { x: number; y: number } => {
-    const cv = canvasRef.current!;
-    const r = cv.getBoundingClientRect();
-    return { x: ((e.clientX - r.left) / r.width) * work!.bin.w, y: ((e.clientY - r.top) / r.height) * work!.bin.h };
+  const toImage = (e: React.PointerEvent, r: DOMRect) => {
+    const pixel = (ratio: number, extent: number) => Number(Math.min(extent, Math.max(0, ratio * extent)).toFixed(3));
+    return { x: pixel((e.clientX - r.left) / r.width, work!.bin.w), y: pixel((e.clientY - r.top) / r.height, work!.bin.h) };
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (!canUseWork || readRef.current) return;
-    const p = toImage(e);
-    (e.target as Element).setPointerCapture(e.pointerId);
+    if (!canUseWork || !showInk || readRef.current || !e.isPrimary || e.button !== 0) return;
+    const rect = canvasRef.current!.getBoundingClientRect();
+    const p = toImage(e, rect);
+    e.currentTarget.setPointerCapture(e.pointerId);
     if (mode === 'calibrate') {
       const key = nextCalibrationPoint.current;
       const coordinates = { x: String(Number(p.x.toFixed(3))), y: String(Number(p.y.toFixed(3))) };
       const next = key === 'a' ? { ...calibration, a: coordinates, b: { x: '', y: '' } } : { ...calibration, b: coordinates };
       changeCalibration(next);
       nextCalibrationPoint.current = key === 'a' ? 'b' : 'a';
-      if (key === 'b') setMode('inspect');
+      if (key === 'b') {
+        setMode('inspect');
+        setStatus('已选两点，请填已知长度。');
+      } else setStatus('点选 B。');
       return;
     }
     if (mode === 'region') {
-      dragRef.current = { kind: 'region', start: p };
+      startDrag({ kind: 'region', pointerId: e.pointerId, start: p, rect });
       return;
     }
     if (mode === 'add') {
-      if (!addPending.current) {
-        addPending.current = p;
+      if (!lineStart) {
+        setLineStart(p);
       } else {
-        const a = addPending.current;
-        addPending.current = null;
+        const a = lineStart;
+        setLineStart(null);
         if (Math.hypot(p.x - a.x, p.y - a.y) >= 4) {
-          const view = viewAt(p, regions) ?? regionEdit;
-          invalidateInput();
+          const from = viewAt(a, regions), to = viewAt(p, regions);
+          if (from && to && from !== to) { setError('两端点应在同一视图。'); return; }
+          const view = from ?? to ?? regionEdit;
           const id = nextId.current++;
-          setSegs((list) => [...list, { id, a, b: p, kind: 'solid', confidence: 1, uncertain: false, votes: 0, view, confirmed: true }]);
+          changeLines([...segs, { id, a, b: p, kind: 'solid', confidence: 1, uncertain: false, votes: 0, view, confirmed: true }]);
         }
       }
       return;
     }
     // inspect / move：命中检测
+    const radius = (e.pointerType === 'touch' ? 13 : 7) * work.bin.w / rect.width;
+    let nearest = radius;
     let hit: { id: number; end: 'a' | 'b' } | null = null;
     for (const s of segs) {
       for (const end of ['a', 'b'] as const) {
-        if (Math.hypot(s[end].x - p.x, s[end].y - p.y) < 6) hit = { id: s.id, end };
+        const distance = Math.hypot(s[end].x - p.x, s[end].y - p.y);
+        if (distance < nearest || (distance === nearest && s.id === selected)) {
+          hit = { id: s.id, end };
+          nearest = distance;
+        }
       }
     }
     if (hit && mode === 'move') {
-      dragRef.current = { kind: 'move', start: p, segId: hit.id, end: hit.end };
+      startDrag({ kind: 'move', pointerId: e.pointerId, start: p, rect, segId: hit.id, end: hit.end });
       setSelected(hit.id);
       return;
     }
     let best: number | null = null;
-    let bestD = 6;
+    let bestD = radius;
     for (const s of segs) {
       const d = distToSeg(p, s.a, s.b);
       if (d < bestD) { bestD = d; best = s.id; }
     }
     setSelected(best);
-    dragRef.current = null;
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
     const d = dragRef.current;
-    if (!d || !canUseWork || readRef.current) return;
-    const p = toImage(e);
-    invalidateInput();
+    if (!d || e.pointerId !== d.pointerId || !canUseWork || readRef.current) return;
+    const p = toImage(e, d.rect);
     if (d.kind === 'region') {
+      invalidateInput();
       const x = Math.min(d.start.x, p.x), y = Math.min(d.start.y, p.y);
       setRegions((r) => ({ ...r, [regionEdit]: { x, y, w: Math.abs(p.x - d.start.x), h: Math.abs(p.y - d.start.y) } }));
       if (regionEdit === 'front' && calibration.estimateConfirmed) setCalibration({ ...calibration, estimateConfirmed: false });
     } else if (d.kind === 'move' && d.segId !== undefined && d.end) {
-      setSegs((list) => list.map((s) => (s.id === d.segId ? { ...s, [d.end!]: p, confirmed: false } : s)));
+      const old = segs.find(s => s.id === d.segId);
+      if (!old || (old[d.end].x === p.x && old[d.end].y === p.y)) return;
+      changeLines(segs.map(s => s === old ? { ...s, [d.end!]: p, votes: 0, confirmed: false } : s), d.changed);
+      d.changed = true;
     }
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
-    const d = dragRef.current;
-    dragRef.current = null;
-    if (!d || !work) return;
-    void e;
+    if (e.pointerId === dragRef.current?.pointerId) endDrag();
   };
 
   // 识别
@@ -347,7 +345,9 @@ export function RecognizePage() {
     invalidateInput();
     setBusy(true);
     setError(null);
-    setStatus('识别中（Otsu + Hough）…');
+    setLineStart(null);
+    setShowInk(true);
+    setStatus('识别中…');
     const t0 = performance.now();
     recognizeTimer.current = window.setTimeout(() => {
       recognizeTimer.current = null;
@@ -372,10 +372,13 @@ export function RecognizePage() {
         if (elapsed > 8000) {
           setError(`识别超时（${(elapsed / 1000).toFixed(1)} s）：请裁剪更小区域或降低图片分辨率后重试。`);
         }
-        setSegs(out);
+        setHistory(before => editLines(before, out));
+        setDrawingKey(n => n + 1);
+        setSelected(null);
+        setMode('inspect');
         setNotes([...allNotes]);
-        setStatus(out.length ? `识别完成：${out.length} 条候选线段（${out.filter((s) => s.uncertain).length} 条待确认）` : '识别完成：未检测到候选直线');
-        if (out.length === 0) setError('识别失败/无候选：图纸可能为纯曲线、空白或曝光异常；请人工描线或更换图片。');
+        setStatus(out.length ? '识别完成' : '未检测到直线');
+        if (out.length === 0) setError('未识别到直线，请描线或换图。');
       } catch (e) {
         setError(`识别失败：${e instanceof Error ? e.message : String(e)}`);
         setStatus('');
@@ -385,54 +388,20 @@ export function RecognizePage() {
   };
 
   const { mmPerPixel: scale, error: scaleError } = readScale(calibration, work?.bin.w ?? 0, work?.bin.h ?? 0, regions.front?.w ?? 0, dims.L);
-  const unconfirmed = segs.filter((s) => !s.confirmed);
-
-  const buildViews = (known: ViewId[]): Partial<Record<ViewId, { graphic: ViewGraphic; mm: boolean }>> => {
-    const views: Partial<Record<ViewId, { graphic: ViewGraphic; mm: boolean }>> = {};
-    const spans = { L: 0, W: 0, H: 0 };
-    const axes = { front: ['L', 'H'], top: ['L', 'W'], left: ['W', 'H'] } as const;
-    for (const v of known) {
-      const r = regions[v]!;
-      const list = segs.filter((s) => s.view === v);
-      const strokes = list.map((s, i) => ({
-        id: i,
-        view: v,
-        type: (s.kind === 'dashed' ? 'hidden' : s.kind === 'center' ? 'center' : 'visible') as 'hidden' | 'visible' | 'center',
-        closed: false,
-        label: `${VIEW_LABEL[v]} · ${s.kind === 'dashed' ? '虚线' : s.kind === 'center' ? '中心线' : '粗实线'}`,
-        points: [
-          { x: (s.a.x - r.x) * scale, y: (s.a.y - r.y) * scale },
-          { x: (s.b.x - r.x) * scale, y: (s.b.y - r.y) * scale },
-        ],
-      }));
-      const graphic = { w: r.w * scale, h: r.h * scale, strokes };
-      const unitError = '当前比例超出可处理范围，请核对毫米单位与标定端点。';
-      if (!Number.isFinite(graphic.w) || !Number.isFinite(graphic.h)) throw new Error(unitError);
-      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-      for (const stroke of strokes) {
-        for (const p of stroke.points) {
-          if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) throw new Error(unitError);
-          if (stroke.type === 'center') continue;
-          minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
-          minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
-        }
-      }
-      const [horizontal, vertical] = axes[v];
-      spans[horizontal] = Math.max(spans[horizontal], maxX - minX);
-      spans[vertical] = Math.max(spans[vertical], maxY - minY);
-      views[v] = { graphic, mm: true };
-    }
-    // The visual hull allocates its whole voxel grid before the candidate/time budget applies.
-    const cells = Object.values(spans).reduce((total, side) => total * Math.max(1, Math.ceil(side / 10)), 1);
-    if (!Number.isSafeInteger(cells) || cells > 250_000) {
-      throw new Error('按当前标定求解需要超过 25 万个 10 mm 网格单元，请核对尺寸单位与标定端点。');
-    }
-    for (const v of known) views[v]!.graphic = assembleUploadContours(views[v]!.graphic);
-    return views;
+  const reference = useMemo(() => result ? reviewReference(COMBO_META[result.input.combo].missing, segs, scale) : null,
+    [result, segs, scale]);
+  const results = useRef<HTMLElement>(null);
+  const showResults = () => {
+    results.current?.focus({ preventScroll: true });
+    results.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
   };
+  useLayoutEffect(() => {
+    if (result && (document.activeElement === document.body || document.activeElement?.closest('.rec-side .primary-btn, .rec-side .rec-jump'))) showResults();
+  }, [result]);
 
   const runSolve = () => {
     if (!canUseWork || readRef.current || busy) return;
+    if (error) revealError();
     setError(null);
     const constraints: SolverConstraints = { allowCurved };
     for (const key of ['L', 'W', 'H'] as const) {
@@ -448,34 +417,31 @@ export function RecognizePage() {
       setError(scaleError);
       return;
     }
-    if (unconfirmed.length > 0) {
-      setError(`仍有 ${unconfirmed.length} 条线段未确认，请在列表中确认或删除后再求解。`);
+    if (!combo) {
+      setError('请先补齐两张视图。');
       return;
     }
-    const present = (Object.keys(regions) as ViewId[]).filter((v) => regions[v] && segs.some((s) => s.view === v));
-    if (present.length < 2) {
-      setError('信息不足：至少需要两个视图区域含确认后的线段。');
-      return;
-    }
-    const combo: ViewCombo = present.includes('front') && present.includes('top') ? 'front-top' : present.includes('front') && present.includes('left') ? 'front-left' : 'top-left';
     let views;
     try {
-      views = buildViews(COMBO_META[combo].known);
+      views = buildUploadViews(combo, regions, segs, scale);
     } catch (error) {
       setError(error instanceof Error ? error.message : '请校正已知视图轮廓后重试。');
       return;
     }
+    // Freeze an automatic selection so adding the third drawing cannot silently
+    // switch the two inputs of a running or completed solve.
+    setPairChoice(combo);
     const snapshot = {
       sourceId: 'upload', combo, cellSize: 10, constraints, budget: { maxCandidates: 1500, maxMs: 6000 },
       calibration: { method: calibrationNames[calibration.method], mmPerPixel: scale },
     };
     setResult(null);
     setBusy(true);
-    setStatus('求解中（约束 + 视觉壳 + 重投影验证）…');
+    setStatus('求解中…');
     const handle = runSolver(
       { combo, views, cellSize: snapshot.cellSize, constraints, budget: snapshot.budget },
       (n) => {
-        if (solveRef.current === handle) setStatus(`求解中（约束 + 视觉壳 + 重投影验证）… 已评估 ${n} 个候选`);
+        if (solveRef.current === handle) setStatus(`求解中 · 已评估 ${n} 个候选`);
       },
     );
     solveRef.current = handle;
@@ -492,18 +458,25 @@ export function RecognizePage() {
     });
   };
 
-  const selectedSeg = segs.find((s) => s.id === selected) ?? null;
   const buildVisionRequest = () => {
     if (!canUseWork || readRef.current) throw new Error('请先确认当前图纸。');
     return {
       feature: 'vision' as const,
       text: JSON.stringify({ task: '辅助人工校正工程图', regions, dimensions: dims, calibration: { method: calibrationNames[calibration.method], mmPerPixel: scaleError ? null : scale }, localSegmentCount: segs.length }),
-      image: work.canvas.toDataURL('image/jpeg', 0.82),
+      image: visionPreview(work.canvas),
     };
   };
 
   return (
-    <div className="page recognize-page"
+    <div className="page recognize-page" style={{ minHeight: dragHeight }}
+      onKeyDown={e => {
+        if (!canUseWork || !(e.target instanceof Element) || e.target.closest('input,select,textarea,dialog,[contenteditable]')) return;
+        if (e.key === 'Escape') { setLineStart(null); setMode('inspect'); }
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && ['z', 'y'].includes(e.key.toLowerCase())) {
+          e.preventDefault();
+          stepHistory(e.key.toLowerCase() === 'y' || e.shiftKey ? 'redo' : 'undo');
+        }
+      }}
       onDragOver={event => {
         if (!event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
@@ -524,26 +497,25 @@ export function RecognizePage() {
       <div className="page-head">
         <div>
           <h2>图纸识别与校正</h2>
-          <p className="page-sub">在本机提取图线，核对尺寸与轮廓后求解第三视图。</p>
+          {!work && <p className="page-sub">两图求解，第三图复核。</p>}
+          <p className="panel-hint rec-status" role="status">{status || (canUseWork && result ? '已求解' : '')}</p>
         </div>
       </div>
 
-      {error && <div className="solve-banner contradiction" role="alert"><b>反馈</b><p>{error}</p></div>}
       {typeof uploadPhase === 'object' && (
         <div className="solve-banner contradiction rec-recovery">
           <div ref={uploadAlert} role="alert" tabIndex={-1}>
             <b>上传失败</b>
             <p>{uploadPhase.failed}</p>
-            {work && <p>预览仍是上一张图纸，已暂停识别、编辑和分析。</p>}
+            {work && <p>上一张图纸已锁定。</p>}
           </div>
           {work && <button className="chip-btn" type="button" onClick={() => {
             setUploadPhase('ready');
-            setStatus('已恢复上一张图纸。');
+            setStatus('已恢复上一张图纸');
             uploadButton.current?.focus({ preventScroll: true });
           }}>继续使用上一张</button>}
         </div>
       )}
-      <p className="panel-hint rec-status" role="status">{status}</p>
 
       <div className={`rec-toolbar rec-drop${work ? '' : ' is-empty'}${dragging ? ' is-dragging' : ''}`}>
         {!work && <>
@@ -554,10 +526,13 @@ export function RecognizePage() {
             <path d="M66 73V57m-6 6 6-6 6 6"/>
           </svg>
           <h3>{dragging ? '松开以载入图纸' : '拖放图纸到这里'}</h3>
-          <p id="rec-formats">支持 JPG、PNG 和 WebP，单张不超过 8 MB</p>
+          <p id="rec-formats">JPG、PNG、WebP · 8 MB 以内</p>
         </>}
+        <div className="rec-file-actions">
         <button ref={uploadButton} className="primary-btn small rec-upload" type="button" aria-describedby={work ? undefined : 'rec-formats'}
           onClick={() => fileInput.current?.click()}>上传图片</button>
+        {!work && <button className="chip-btn rec-example" type="button" onClick={() => void onFile('example')}>试用示例</button>}
+        </div>
         <input ref={fileInput} type="file" hidden accept={ACCEPT.join(',')} onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           if (!file) return;
@@ -571,23 +546,27 @@ export function RecognizePage() {
         </label>
         <div className="seg-group" role="group" aria-label="编辑模式">
           {(['inspect', 'add', 'move', 'region'] as const).map((m) => (
-            <button key={m} className={`seg-btn${mode === m ? ' on' : ''}`} aria-pressed={mode === m} type="button" disabled={!canUseWork} onClick={() => { addPending.current = null; setMode(m); }}>
+            <button key={m} className={`seg-btn${mode === m ? ' on' : ''}`} aria-pressed={mode === m} type="button" disabled={!canUseWork} onClick={() => { setShowInk(true); setLineStart(null); setMode(m); }}>
               {m === 'inspect' ? '检查' : m === 'add' ? '添加线' : m === 'move' ? '移动端点' : '划区域'}
             </button>
           ))}
         </div>
-        <select value={regionEdit} onChange={(e) => setRegionEdit(e.target.value as ViewId)} aria-label="当前区域" disabled={!canUseWork}>
+        <select value={regionEdit} onChange={(e) => { setLineStart(null); setShowInk(true); setRegionEdit(e.target.value as ViewId); }} aria-label="当前区域" disabled={!canUseWork}>
           {(Object.keys(VIEW_LABEL) as ViewId[]).map((v) => <option key={v} value={v}>{VIEW_LABEL[v]}</option>)}
         </select>
-        <button className="primary-btn small" type="button" disabled={!canUseWork || busy} onClick={runRecognize}>识别候选</button>
+        <div className="rec-history" role="group" aria-label="图线历史">
+          <button className="chip-btn" type="button" title="撤销图线 (Ctrl+Z)" disabled={!canUseWork || (!history.undo.length && !lineStart)} onClick={() => stepHistory('undo')}>撤销</button>
+          <button className="chip-btn" type="button" title="重做图线 (Ctrl+Y)" disabled={!canUseWork || !history.redo.length || !!lineStart} onClick={() => stepHistory('redo')}>重做</button>
+        </div>
+        <button className="primary-btn small rec-detect" type="button" disabled={!canUseWork || busy} onClick={runRecognize}>识别候选</button>
         </>}
       </div>
       {!work && <ol className="rec-guide">
-        <li><h3>划定视图</h3><p>选择正对图纸拍摄的清晰图片，分别框出已知视图。</p></li>
-        <li><h3>标定尺寸</h3><p>在图上选取两个端点，输入实际距离。尺寸文字需手动录入。</p></li>
-        <li><h3>校正与求解</h3><p>核对直线和虚线，补齐轮廓后确认求解。暂不自动提取曲线。</p></li>
+        <li><h3>框选视图</h3></li>
+        <li><h3>标定尺寸</h3></li>
+        <li><h3>校正与求解</h3></li>
       </ol>}
-      {!work && <p className="rec-privacy">本地识别无需联网。只有主动点击 AI 分析，才会把当前图片预览发送给你配置的服务。</p>}
+      {!work && <p className="rec-privacy">本地识别。仅点击 AI 分析才发送图片。</p>}
 
       {work && uploadPhase === 'loading' && (
         <div className="solve-banner">
@@ -598,20 +577,33 @@ export function RecognizePage() {
 
       {work && (
         <div className="rec-body">
-          <div className="rec-canvas-wrap">
-            {!canUseWork && <div className="rec-readonly">上一张图纸 · 只读</div>}
-            <canvas
-              ref={canvasRef}
-              className="rec-canvas"
-              style={{ width: `${zoom * 100}%`, maxWidth: 'none' }}
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={() => { dragRef.current = null; }}
-              aria-label={canUseWork ? '图纸与识别叠加' : '上一张图纸'}
-              aria-disabled={!canUseWork}
-            />
-          </div>
+          <section className="rec-studio" aria-label="图纸预览">
+            <div className="rec-canvas-wrap">
+              {!canUseWork && <div className="rec-readonly">上一张图纸 · 只读</div>}
+              <div className="rec-surface" style={{ width: `${zoom * 100}%` }}>
+                <canvas
+                  ref={canvasRef}
+                  className="rec-canvas"
+                  style={{ touchAction: mode === 'inspect' ? 'pan-x pan-y pinch-zoom' : 'none' }}
+                  onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+                  onPointerCancel={onPointerUp} onLostPointerCapture={onPointerUp}
+                  aria-label={canUseWork ? '图纸与识别叠加' : '上一张图纸'} aria-disabled={!canUseWork}
+                />
+                {showInk && <UploadOverlay width={work.bin.w} height={work.bin.h} regions={regions} active={regionEdit}
+                  lines={segs} selected={selected} start={lineStart} calibration={calibration} />}
+              </div>
+            </div>
+            <div className="rec-studio-footer">
+              <span>{lineStart ? '点选终点' : mode === 'calibrate' ? '点选标定端点' : mode === 'region' ? `框选${VIEW_LABEL[regionEdit]}` :
+                mode === 'move' ? '拖动端点' : mode === 'add' ? '点选起点' : `${work.bin.w} × ${work.bin.h} px`}</span>
+              <button type="button" disabled={!canUseWork} aria-label="复位缩放" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
+              <button type="button" disabled={!canUseWork} aria-pressed={showInk} onClick={() => {
+                setShowInk(!showInk);
+                setMode('inspect');
+                setLineStart(null);
+              }}>{showInk ? '看原图' : '显示标注'}</button>
+            </div>
+          </section>
           <fieldset className="rec-side" aria-label="图纸校正" disabled={!canUseWork}>
             <h3 className="panel-title">尺寸与比例</h3>
             <div className="solver-dims">
@@ -625,86 +617,85 @@ export function RecognizePage() {
             </div>
             <UploadCalibrationPanel calibration={calibration} width={work.bin.w} height={work.bin.h} scale={scale}
               onChange={changeCalibration} onPick={() => {
-                addPending.current = null;
+                setLineStart(null);
                 nextCalibrationPoint.current = 'a';
+                setShowInk(true);
                 setMode('calibrate');
-                setStatus('请在图上点选已知长度的两个端点 A、B。');
+                setStatus('依次点选 A、B。');
               }} />
 
-            <h3 className="panel-title">线段（{segs.length}）</h3>
-            <div className="rec-seglist">
-              {segs.map((s) => (
-                <div key={s.id} className={`rec-seg${s.id === selected ? ' active' : ''}${!s.confirmed ? ' uncertain' : ''}`}>
-                  <button type="button" className="rec-seg-head" onClick={() => setSelected(s.id)}>
-                    <b>#{s.id}</b> {VIEW_LABEL[s.view]} · {s.kind === 'dashed' ? '虚线' : s.kind === 'center' ? '点画线' : '实线'} · 置信 {(s.confidence * 100).toFixed(0)}%
-                    {!s.confirmed && <span className="warn">待确认</span>}
-                  </button>
-                  <div className="rec-seg-ops">
-                    <button type="button" className="chip-btn" onClick={() => {
-                      invalidateInput();
-                      setSegs((l) => l.map((x) => x.id === s.id ? { ...x, kind: x.kind === 'solid' ? 'dashed' : x.kind === 'dashed' ? 'center' : 'solid', confirmed: false } : x));
-                    }}>切换线型</button>
-                    <label className="check-row"><input type="checkbox" checked={s.confirmed} onChange={(e) => {
-                      const confirmed = e.target.checked;
-                      invalidateInput();
-                      setSegs((l) => l.map((x) => x.id === s.id ? { ...x, confirmed } : x));
-                    }} />确认</label>
-                    <button type="button" className="chip-btn" onClick={() => { invalidateInput(); setSegs((l) => l.filter((x) => x.id !== s.id)); if (selected === s.id) setSelected(null); }}>删除</button>
-                  </div>
-                </div>
-              ))}
-              {segs.length === 0 && <p className="empty-state">暂无候选线段：点击“识别候选”或切换“添加线”手动描线。</p>}
+            <div className="rec-solve-row">
+              <label className="setting-row">
+                <span>求解视图</span>
+                <select aria-label="求解视图组合" value={pairChoice} onChange={event => {
+                  invalidateInput();
+                  setPairChoice(event.target.value as PairChoice);
+                }}>
+                  <option value="auto">自动选择</option>
+                  {(Object.keys(COMBO_META) as ViewCombo[]).map(key => <option key={key} value={key}>
+                    {COMBO_META[key].known.map(v => VIEW_LABEL[v]).join(' + ')}
+                  </option>)}
+                </select>
+              </label>
+              {combo && <p className="rec-routing">
+                {COMBO_META[combo].known.map(v => VIEW_LABEL[v]).join(' + ')} → {VIEW_LABEL[COMBO_META[combo].missing]}
+                {segs.some(s => s.view === COMBO_META[combo].missing) ? '复核' : '补全'}
+              </p>}
             </div>
-
-            {selectedSeg && (
-              <p className="panel-hint">选中 #{selectedSeg.id}：({selectedSeg.a.x.toFixed(0)},{selectedSeg.a.y.toFixed(0)})→({selectedSeg.b.x.toFixed(0)},{selectedSeg.b.y.toFixed(0)}) px；切换“移动端点”拖拽修改。</p>
-            )}
-
             <label className="check-row">
               <input type="checkbox" name="allowCurved" checked={allowCurved} onChange={e => {
                 invalidateInput();
                 setAllowCurved(e.target.checked);
               }} />
-              允许曲面候选（如圆柱）
+              允许曲面候选
             </label>
             <button className="primary-btn" type="button" disabled={busy || segs.length === 0} onClick={runSolve}>确认并求解第三视图</button>
+            {result && <button type="button" className="chip-btn rec-jump" onClick={showResults}>查看结果 ↓</button>}
+            {error && <div ref={errorAlert} tabIndex={-1} className="solve-banner contradiction rec-error" role="alert">{error}</div>}
             {busy && solveRef.current && <button className="chip-btn" type="button" onClick={() => solveRef.current?.cancel()}>取消求解</button>}
             {notes.length > 0 && (
-              <ul className="bank-errors">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+              <details className="rec-notes"><summary>识别说明</summary>
+                <ul className="bank-errors">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+              </details>
             )}
+            <UploadLineList key={drawingKey} lines={segs} selected={selected} select={setSelected} change={changeLines}
+              nextId={() => nextId.current++} width={work.bin.w} height={work.bin.h} view={regionEdit} locked={!canUseWork} />
           </fieldset>
         </div>
       )}
 
       {canUseWork && aiAvailable && (
         <section className="card bank-detail">
-          <h3 className="panel-title">视觉校正建议</h3>
-          <p className="panel-hint">点击分析后，当前图片预览和校正参数将发送给你配置的视觉服务。</p>
           <AiAnalysis label="AI 分析当前图片" mode="vision" subject={visionSubject} build={buildVisionRequest} />
         </section>
       )}
       {canUseWork && result && outcome && (
-        <section className="card bank-detail">
-          <p className="panel-hint rec-solve-input">本轮输入 · {COMBO_META[result.input.combo].label} · {result.input.calibration.method}
-            {' '}{Number(result.input.calibration.mmPerPixel.toPrecision(6))} mm/px · {(['L', 'W', 'H'] as const).map((key) => {
-              const value = result.input.constraints?.[key];
-              return `${key}=${value === undefined ? '未知' : `${value} mm`}`;
-            }).join('，')} · {result.input.constraints?.allowCurved ? '允许曲面' : '不含曲面'}
-          </p>
+        <section ref={results} className="card bank-detail rec-results" tabIndex={-1} aria-label="图纸求解结果">
+          <button type="button" className="rec-edit-again text-link" onClick={() => {
+            const toolbar = uploadButton.current?.closest('.rec-toolbar');
+            toolbar?.scrollIntoView({ block: 'start', behavior: 'instant' });
+            toolbar?.querySelector<HTMLButtonElement>('[aria-label="编辑模式"] button.on')?.focus({ preventScroll: true });
+          }}>↑ 返回校正</button>
+          <SolverSummary outcome={outcome}>
+            <p className="panel-hint rec-solve-input">{result.input.calibration.method}
+              {' '}{Number(result.input.calibration.mmPerPixel.toPrecision(6))} mm/px
+              {(['L', 'W', 'H'] as const).map(key => {
+                const value = result.input.constraints?.[key];
+                return value === undefined ? null : ` · ${key}=${value} mm`;
+              })}
+              {result.input.constraints?.allowCurved && ' · 允许曲面'}
+            </p>
+          </SolverSummary>
           <AiAnalysis label="AI 解释求解结果" subject={result} build={() => explainSolver(outcome, result.input)} />
-          <div className={`solve-banner ${outcome.status}`}>
-            <b>求解判定：{outcome.status}</b>
-            <p>{outcome.message}</p>
-            <span className="solve-meta">已评估 {outcome.searched} 候选 · 耗时 {outcome.elapsedMs} ms · {outcome.exhausted ? '搜索已穷尽' : '结论限已搜索范围'}</span>
-          </div>
+          {reference && <ThirdViewReview outcome={outcome} reference={reference} source="校正图" />}
           <CandidateComparison candidates={outcome.candidates} />
           <div className="solver-cands">
             {outcome.candidates.map((c, index) => (
               <article className="candidate-card" key={c.id}>
-                <header><b>{outcome.candidates.length > 1 && `${index + 1}. `}{c.family}</b><span className="score-badge">{c.kind}</span></header>
+                <header><b>{outcome.candidates.length > 1 && `${index + 1}. `}{c.family}</b><span className="score-badge">{c.kind === 'hull' ? '视觉壳' : '参数族'}</span></header>
                 <div className="cand-missing">
                   <MiniView graphic={c.missingView} title="缺失视图" />
-                  <span>缺失视图：{VIEW_LABEL[c.missingViewId]}</span>
+                  <span>{VIEW_LABEL[c.missingViewId]}</span>
                 </div>
                 <p className="cand-diff">{c.difference}</p>
                 <p className="cand-params">体积 {c.volumeMm3.toFixed(0)} mm³</p>
@@ -739,6 +730,20 @@ async function decodeDrawing(file: File, signal: AbortSignal): Promise<HTMLImage
   }
 }
 
+// JPEG has no alpha. Render transparent ink over the same paper used for
+// recognition, without putting a white rectangle on the editing canvas.
+function visionPreview(source: HTMLCanvasElement) {
+  const paper = document.createElement('canvas');
+  paper.width = source.width;
+  paper.height = source.height;
+  const ctx = paper.getContext('2d');
+  if (!ctx) throw new Error('无法生成图片预览。');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, paper.width, paper.height);
+  ctx.drawImage(source, 0, 0);
+  return paper.toDataURL('image/jpeg', 0.82);
+}
+
 function prepareDrawing(image: HTMLImageElement, rotation: number): DrawingWork {
   const scale = Math.min(1, MAX_DIM / Math.max(image.naturalWidth, image.naturalHeight));
   const w = Math.max(1, Math.round(image.naturalWidth * scale));
@@ -755,7 +760,10 @@ function prepareDrawing(image: HTMLImageElement, rotation: number): DrawingWork 
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
   const gray = new Uint8Array(canvas.width * canvas.height);
   for (let i = 0; i < gray.length; i++) {
-    gray[i] = Math.round(0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]);
+    const offset = i * 4;
+    const alpha = data[offset + 3] / 255;
+    const luma = 0.299 * data[offset] + 0.587 * data[offset + 1] + 0.114 * data[offset + 2];
+    gray[i] = Math.round(luma * alpha + 255 * (1 - alpha));
   }
   return { image, rotation, bin: binarize(gray, canvas.width, canvas.height, otsu(gray)), canvas };
 }

@@ -58,6 +58,7 @@
 }
 .compare-panel button:disabled { opacity: .52; cursor: default; }
 .compare-panel button:enabled:hover { background-color: color-mix(in srgb, var(--site-fg) 8%, transparent); }
+.compare-tools button { white-space: nowrap; }
 .compare-tools button[aria-pressed="true"] { background: var(--site-surface); box-shadow: 0 1px 4px #16233b1a; }
 .compare-panel :focus-visible { outline: 3px solid var(--site-accent); outline-offset: 2px; }
 .compare-panel :is(button, select, svg) { scroll-margin-top: 90px; }
@@ -86,4 +87,82 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .compare-panel button { transition: none; }
+}
+
+/* Both the built-in solver and uploaded ink use the same comparison surface. */
+.solve-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+.solve-summary > div { flex: 1 1 auto; min-width: 0; }
+.solve-summary b, .solve-summary .solve-meta { line-height: 1.6; }
+.solve-summary .solve-meta { font-size: 13px; }
+.solve-summary span.solve-meta { display: inline-block; }
+.solve-summary b { margin-inline-end: 10px; }
+.solve-summary p.rec-solve-input { color: inherit; font-size: 13px; line-height: 1.6; }
+.solve-summary p { margin: 3px 0; }
+.solve-summary details[open] { flex-basis: 100%; }
+.solve-summary summary, .solver-proof > summary, .third-review summary {
+  cursor: pointer;
+  padding-block: 5px;
+  color: var(--site-accent);
+  font-size: 14px;
+  width: fit-content;
+}
+.solve-summary details[open] summary { margin-bottom: 6px; }
+.solve-summary :is(details, [role=status]) { overflow-wrap: anywhere; }
+.solver-proof { margin: 12px 0; }
+.solver-proof > summary { font-weight: 600; min-height: 34px; }
+.solver-proof[open], .third-review {
+  border-block-end: 1px solid var(--site-border);
+  padding-bottom: 14px;
+}
+.solver-proof[open] .third-review { border: none; margin: 12px 0 0; padding-bottom: 0; }
+.third-review [data-kind="a"] { --ink: #bb3e30; }
+.third-review [data-kind="b"] { --ink: #0865bd; }
+.third-review [data-kind="shared"] { --ink: #506176; }
+.third-review [data-kind="changed"] { --ink: #8326a8; }
+.third-review header, .review-choice { display: flex; align-items: center; gap: 9px 12px; flex-wrap: wrap; }
+.third-review header h4 { font-size: 20px; margin: 0; }
+.third-review output {
+  padding: 3px 10px; font-size: 13px; font-weight: 600; border-radius: 99px; color: var(--danger);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.third-review output[data-match=true] { color: var(--ok); }
+.third-review .review-export {
+  border: 1px solid var(--site-border);
+  color: var(--site-accent);
+  min-height: 36px;
+  margin-inline-start: auto;
+  padding-inline: 14px;
+  border-radius: 99px;
+}
+.review-choice { margin: 6px 0 4px; color: var(--site-muted); font-size: 14px; justify-content: space-between; }
+.review-choice label { min-width: 0; display: flex; gap: 10px; align-items: center; white-space: nowrap; }
+.review-choice select { font: inherit; padding: 8px; min-width: 0; color: var(--site-fg); background: var(--site-surface); border-radius: 10px; border: 1px solid var(--site-border); }
+.third-review details p { margin-top: 0; }
+.review-pending { color: var(--warn); font-size: 14px; }
+.third-review .compare-plot { height: clamp(232px, 43cqi, 414px); }
+.third-review .compare-legend button { font-weight: 500; }
+.third-review .compare-legend button[aria-pressed=true] { font-weight: 650; }
+@container (max-width: 420px) {
+  .third-review header { gap: 6px; }
+  .third-review header h4 { font-size: 17px; }
+  .third-review output { font-size: 12px; padding: 4px 7px; }
+  .third-review .review-export { padding: 6px 9px; }
+  .third-review .review-choice { font-size: 13px; }
+  .third-review .compare-tools > div { flex: 1 1 auto; }
+  .third-review .compare-tools button { flex: 1 0 auto; min-height: 36px; }
+}
+@container (max-width: 318px) {
+  .third-review .compare-tools > div { flex-basis: 100%; }
+}
+[data-theme="dark"] .third-review .compare-legend {
+  [data-kind="shared"] { --ink: #bbcadc; }
+  [data-kind="a"] { --ink: #ff8d7f; }
+  [data-kind="b"] { --ink: #78bdff; }
+  [data-kind="changed"] { --ink: #d79bee; }
+}
+@media (max-width: 620px) {
+  .solve-summary span.solve-meta { display: block; margin-inline-start: 0; }
+  .solve-summary { padding: 12px; }
+  .solve-summary .solve-meta { font-size: 12px; }
+  .solve-summary b { font-size: 14px; }
 }

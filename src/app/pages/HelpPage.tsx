@@ -1,111 +1,121 @@
-/**
- * HelpPage — 帮助页面：使用指南、投影知识、已知限制与路线图。
- * 说明本地引擎与可选外部 API 的能力范围。
- */
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { GENERAL_NOTES } from '../../core/library';
+import './HelpPage.css';
 
-const GUIDE = [
+interface Topic {
+  title: string;
+  steps: string[];
+  link?: [string, string];
+}
+
+const topics: Topic[] = [
   {
-    title: '工作台：看懂一个模型',
-    items: [
-      '左侧"题目/操作"选择例题或模型，拖动参数滑杆，观察三维模型与三视图同步变化。',
-      '底部"教学步骤"按识形 → 基准 → 轮廓 → 虚线 → 检查组织；点击步骤跳转动画到对应笔画。',
-      '点击三视图中的任意图线，三维模型上会高亮对应的棱线（同一几何源派生）。',
-      '侧栏"数据源"可运行 7 项几何自检（水密性、体积、三等关系等真实断言）并导出/复制数据源 JSON。',
+    title: '怎样看懂模型与三视图？',
+    steps: [
+      '按名称或特征搜索模型，按回车选择。拖动尺寸滑杆，同步查看三维模型和投影。',
+      '拖动旋转，双指或滚轮缩放，右键或双指平移。单击选面，按住 Shift 单击选棱。X、Y、Z 对应长、宽、高。',
+      '点图线查看对应棱线，点教学步骤跳到相应笔画。空格播放或暂停，F 全屏，Esc 退出。',
+      '“数据源”提供几何自检和 JSON 导出。没有 WebGL 时仍可查看二维图纸和逐笔动画。',
     ],
+    link: ['/workbench', '打开工作台'],
   },
   {
-    title: '题库：练习与反馈',
-    items: [
-      '按难度筛选或用题号、名称、知识点和尺寸搜索。随机练习只从当前列表抽题。按 Esc 收起自测并返回原题卡。',
-      '对照同一比例的四个选项，检查轮廓、尺寸与线型。提交或显示标准答案后可查看讲解。多解题的自测按给出的示例条件作答。',
-      '选择绘图练习亲手补图，或载入工作台观看逐笔演示。学习记录中的“只看错题”可筛选答错的自测题，点击题名重新作答。',
+    title: '如何标定和校正图纸？',
+    steps: [
+      '载入 JPG、PNG 或 WebP（≤ 8 MB）。在“划区域”中逐一框选视图，或直接试用示例。',
+      '推荐用两点标定。点选已知长度的两端，输入毫米数。选框估算需对齐工件，不能含留白。透视图不适用统一比例。',
+      '识别直线后，检查端点和线型。可按图像像素坐标添加或编辑，原点在左上角。改线后确认待审项。',
+      'Ctrl+Z 撤销，Ctrl+Y 重做。换图或旋转会重置图线和标定，请先完成校正。',
     ],
+    link: ['/recognize', '校正图纸'],
   },
   {
-    title: '读图反求（受限）',
-    items: [
-      '工作台侧栏"读图反求"对当前图样运行：由已知主视图 + 俯视图反求候选三维模型。',
-      '当前覆盖第一版边界：轴对齐直棱柱、三级阶梯体、矩形切割体、开槽圆柱；求解结果经完整重建投影验证。',
-      '超出边界的图样会如实返回"无法确定"，不做猜测。',
+    title: '如何用第三张图独立复核？',
+    steps: [
+      '选两张已确认的视图求解。第三张仅作对照，修改它的图线不会改变求解候选。',
+      '缺线和多线均指对照图相对候选的差异。点图例逐段定位，按加减键缩放、方向键平移、Home 复位。',
+      '两图按图线范围左上角对齐，不缩放。中心线不参与比较。导出的 SVG 包含两图和叠图，不含上传原图。',
+      '使用内置模型时，求解后展开“用原模型复核”，可切换候选核对投影。',
+    ],
+    link: ['/recognize', '试用复核'],
+  },
+  {
+    title: '为什么会有多个候选？',
+    steps: [
+      '两张投影可能对应不同形体。求解只列出重投影验证通过的候选。未穷尽时，结论限于已搜索的范围。',
+      '试选主视图和左视图，来源选圆柱，允许曲面后求解俯视图。用 A/B 叠图查看差别，或补充尺寸缩小范围。',
+    ],
+    link: ['/solver', '打开求解'],
+  },
+  {
+    title: '自测和绘图练习如何判分？',
+    steps: [
+      '题库可按难度、题号、名称、知识点或尺寸筛选。随机练习从筛选结果抽题。自测按示例条件作答，Esc 收起。',
+      '绘图练习按匹配的参考解反馈。默认采样覆盖率至少 85%，垂直容差 1.5 mm，位置容差 6 mm，中心线权重 0.35。',
+      '学习记录区分独立完成和看答案后完成，可筛选错题或按错因复练。',
+    ],
+    link: ['/practice', '补画视图'],
+  },
+  {
+    title: '哪些数据会发给 AI？',
+    steps: [
+      '助教默认使用离线规则讲解。识别、求解和练习均可离线使用。记录与偏好保存在本机，不跨设备同步。',
+      'Windows 桌面版可配置外部模型。主动提问、解释或纠错时会发送相关数据。主动使用视觉模型时会发送当前图片预览。请自行核对建议。',
+    ],
+    link: ['/ai-settings', 'API 设置'],
+  },
+  {
+    title: '支持哪些零件和图线？',
+    steps: [
+      '支持轴对齐矩形实体的并、差，以及圆柱、圆锥、球和正棱柱等。圆与圆弧用折线近似。',
+      '工作台反求主要支持直棱柱、三级阶梯体、矩形切割体和开槽圆柱。超出范围时不做猜测。',
+      '暂不支持任意曲面、斜切面、相贯线、剖视图及专用手绘板输入。',
     ],
   },
 ];
 
-const LIMITS = [
-  '几何范围：支持由矩形实体并/差构成的轴对齐单元复体与圆柱/圆锥/球/正棱柱等解析回转体；斜切面、相贯线、剖视图与任意曲面不在支持范围内，遇到时系统显式返回“超出支持范围”，不做猜测。',
-  '曲线表示：圆与圆弧以 96 段折线离散绘制与计算（长度误差 < 0.1%），解析圆弧渲染为后续优化项。',
-  'AI 教学助手默认使用离线规则讲解。Windows 桌面版可在 API 设置中接入兼容文本模型，用于助教、求解解释与练习纠错。',
-  '在识别校正页上传或拖放不超过 8 MB 的 JPG、PNG 或 WebP 图纸。直接在本机识别直线并标定尺寸，确认图线后再求解。主动使用视觉模型时会发送当前图片预览，建议仍需人工核对。',
-  '答题记录、绘图练习记录、题库进度和普通偏好保存在本机。调用已启用的外部模型时，对应请求会向服务发送必要的上下文。',
-  '判题容差：参考线采样覆盖 ≥85%、垂直容差 1.5mm、位置容差 6mm；中心线按 0.35 权重计入。手绘抖动在容差内不影响得分，评分依据随结果公开显示。',
-  '多解与欠约束：两视图不足以唯一确定时，系统列出全部通过重投影验证的候选并提示补充约束；搜索未穷尽时明确声明“结论仅在已搜索范围内成立”。',
-  '试用多解对照时，选择主视图和左视图，来源选圆柱，允许曲面后求解俯视图。切换 A、B 或叠图，点击图例逐段查看差异。上传页也能勾选允许曲面，识别和手动描线仍只处理直线段。',
-  '求解召回边界：教材常见的“任意位置矩形腔/槽”已支持（实测召回 75%–83%），但多个空腔组合的随机形体仍超出受支持范围，会如实返回 unsupported。',
-  '运行环境：需要启用 JavaScript 与 WebGL；不支持 WebGL 时会自动降级为二维图纸 + 逐笔动画学习路径，核心教学功能不受影响。',
+const sections: { name: string; topics: Topic[] }[] = [
+  { name: '使用指南', topics },
+  { name: '投影速查', topics: GENERAL_NOTES.map(n => ({ title: n.title, steps: [n.body] })) },
 ];
 
-
-const ROADMAP = [
-  { item: '剖视图与剖面线（GB）', status: '未支持' },
-  { item: '相贯线 / 斜面投影', status: '未支持' },
-  { item: '解析圆弧（非折线逼近）显示', status: '未支持' },
-  { item: '跨设备学习档案同步（需账号体系）', status: '未支持' },
-  { item: '手绘板输入', status: '未支持' },
-];
 export function HelpPage() {
+  const [filter, setFilter] = useState('');
+  const query = filter.trim().toLowerCase();
+  const matches = sections.map(group => ({
+    ...group,
+    topics: group.topics.filter(t => [group.name, t.title, ...t.steps, t.link?.[1]].join(' ').toLowerCase().includes(query)),
+  }));
+  const count = matches.reduce((sum, group) => sum + group.topics.length, 0);
   return (
     <div className="page help-page narrow">
-      <div className="page-head">
-        <div className="page-title">
-          <h2>帮助与说明</h2>
-          <p>如何使用智绘，以及当前版本的真实能力边界。</p>
+      <header className="page-head">
+        <h2>帮助</h2>
+        <div role="search">
+          <input type="search" aria-label="搜索帮助" placeholder="搜索帮助，如标定、复核" value={filter}
+            onChange={e => setFilter(e.target.value)} onKeyDown={e => {
+              if (e.key === 'Escape' && !e.nativeEvent.isComposing) setFilter('');
+            }} />
         </div>
+      </header>
+      <div role="status" className={count ? 'sr-only' : 'empty-state'}>
+        {count ? `找到 ${count} 个主题` : '没有匹配的主题，请换个关键词。'}
       </div>
-
-      {GUIDE.map((g) => (
-        <section className="card help-card" key={g.title}>
-          <div className="card-head"><h2>{g.title}</h2></div>
-          <ul className="help-list">
-            {g.items.map((it) => (
-              <li key={it}>{it}</li>
+      {matches.map(group => group.topics.length ? (
+        <section className="help-section" key={group.name}>
+          <h3>{group.name}</h3>
+          <div className="help-topics">
+            {group.topics.map(topic => (
+              <details key={topic.title}>
+                <summary>{topic.title}</summary>
+                {topic.steps.map(step => <p key={step}>{step}</p>)}
+                {topic.link && <Link to={topic.link[0]} className="text-link">{topic.link[1]} →</Link>}
+              </details>
             ))}
-          </ul>
+          </div>
         </section>
-      ))}
-
-      <section className="card help-card">
-        <div className="card-head"><h2>工程图学知识速查</h2><span className="sub">平台内置 · 与图线一致</span></div>
-        <div className="help-notes">
-          {GENERAL_NOTES.map((n) => (
-            <div className="note-card" key={n.title}>
-              <h3>{n.title}</h3>
-              <p>{n.body}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="card help-card">
-        <div className="card-head"><h2>当前限制（如实说明）</h2></div>
-        <ul className="help-list limits">
-          {LIMITS.map((l) => (
-            <li key={l}>{l}</li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="card help-card">
-        <div className="card-head"><h2>路线图</h2></div>
-        <ul className="roadmap">
-          {ROADMAP.map((r) => (
-            <li key={r.item}>
-              <span>{r.item}</span>
-              <span className={`dev-badge${r.status === '开发中' ? '' : ' dim'}`}>{r.status === '开发中' ? <><span className="dev-tag">{r.status}</span></> : r.status}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      ) : null)}
     </div>
   );
 }

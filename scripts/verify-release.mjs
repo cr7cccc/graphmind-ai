@@ -1,14 +1,16 @@
 /**
- * 阶段15 发布验收（V1.0.0）：以“未登录的公网访问者”身份，在 iPhone 与桌面两种环境下
+ * 发布验收。在 Edge 的触屏模拟与桌面两种环境下
  * 跑通完整教学流程，并核验静态资源、降级行为与版本一致性。
  *
  * 运行：node scripts/verify-release.mjs [https://站点地址]
  * 说明：生产包不含 DEV 调试钩子，因此三维旋转用 canvas 截图字节差异验证（不是靠内部状态自证）。
  */
+import { readFileSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
+const expectedVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).version;
 
 const EDGE = process.env.CHROME_PATH ?? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'; // 跨机器运行：用 CHROME_PATH 指向本机 Chrome/Edge/Chromium
-const ORIGIN = process.argv[2] ?? 'https://graphmind-ai-tfl35528vdc.qoder.zone';
+const ORIGIN = new URL(process.argv[2] ?? 'http://127.0.0.1:4173').origin;
 const IPHONE_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -37,23 +39,36 @@ async function freshContext(opts) {
   return { ctx, page, reqs, errors };
 }
 
-/** 移动端为单面板切换布局：按真实用户路径切到指定面板；桌面多面板下按钮隐藏，自动跳过 */
-const usePane = async (page, name) => {
-  const clicked = await page.evaluate((label) => {
-    const b = [...document.querySelectorAll('.wb-panes button')].find((x) => x.textContent === label);
-    if (b && b.offsetParent !== null) { b.click(); return true; }
-    return false;
-  }, name);
-  if (clicked) await sleep(700);
-  return clicked;
-};
+/** Use the same visible workspace links at both viewport sizes. */
+async function usePane(page, id, pane, target) {
+  const link = await page.waitForSelector('.wb-section-nav a[href$="#' + id + '"]', { visible: true });
+  // Require a stable, visible hit area after a touch rotation or pane switch.
+  await page.waitForFunction(async anchor => {
+    const y = anchor.getBoundingClientRect().y;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return Math.abs(anchor.getBoundingClientRect().y - y) < .5;
+  }, { timeout: 5000 }, link);
+  const hit = await link.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const at = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return { id: el.getAttribute('href'), y: box.top, hit: el.contains(at), target: at?.outerHTML?.slice(0, 90) };
+  });
+  if (!hit.hit) throw new Error('Unreachable pane ' + JSON.stringify(hit));
+  if (page.viewport().hasTouch) {
+    const box = await link.boundingBox();
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  } else await link.click();
+  await page.waitForFunction(expected => location.hash === expected, { timeout: 8000 }, '#' + id);
+  await page.waitForSelector('.workbench-page[data-pane="' + pane + '"] ' + target, { visible: true, timeout: 5000 });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+}
 
 const dismiss = async (page) => {
-  await page.evaluate(() => {
-    const b = [...document.querySelectorAll('.onboard-panel button')].find((x) => x.textContent === '开始学习');
-    if (b) b.click();
-  });
-  await sleep(500);
+  await page.waitForSelector('.workbench-page', {timeout: 20000});
+  const guide = await page.$('dialog[open] .onboard-panel button.primary-btn');
+  if (guide) await guide.click();
+  await page.waitForSelector('dialog[open].wb-guide', {hidden: true, timeout: 5000});
+  await page.waitForSelector('.viewer3d canvas', {timeout: 20000});
 };
 
 /** 完整流程：首页 → 选择例题 → 旋转三维 → 查看第三视图 → 播放逐笔动画 */
@@ -66,11 +81,15 @@ async function fullFlow(label, opts) {
   const home = await page.evaluate(() => ({
     brand: document.querySelector('.brand-text h1')?.textContent ?? '',
     title: document.title,
-    cta: [...document.querySelectorAll('.hero-actions a')].map((a) => a.textContent),
-    stats: [...document.querySelectorAll('.hero-stats b')].map((b) => b.textContent),
+    cta: [...document.querySelectorAll('.hero-actions a')].map(a => a.getAttribute('href')),
+    stats: document.querySelector('.home-library p')?.textContent ?? '',
+    features: document.querySelectorAll('#features a[href]').length,
+    examples: document.querySelectorAll('.library-link[href*="practice?problem="]').length,
   }));
   check(`${label} 品牌与标题正确`, home.brand.includes('GraphMind AI') && home.title.includes('智绘'), `${home.brand} / ${home.title}`);
-  check(`${label} 首屏有真实入口与统计`, home.cta.length >= 3 && home.stats.length >= 3, `${home.cta.join('|')} · ${home.stats.join('/')}`);
+  check(`${label} 首页入口和教学统计`, home.cta.includes('/workbench') && home.cta.includes('#features')
+    && home.features === 6 && home.examples === 3 && /18 个教学模型.*14 道/.test(home.stats),
+    `${home.cta.join('|')} · ${home.stats} · ${home.features} 个功能 · ${home.examples} 个示例`);
 
   // 选择例题：题库 → 打开 GM-13 → 载入工作台
   await page.goto(`${ORIGIN}/problems`, { waitUntil: 'networkidle2', timeout: 60000 });
@@ -121,7 +140,7 @@ async function fullFlow(label, opts) {
   check(`${label} 三维模型可旋转（画面改变）`, changed, `canvas ${Math.round(box.width)}×${Math.round(box.height)}px，字节差=${after.length - before.length}`);
 
   // 查看第三视图：图线数量与线型
-  await usePane(page, '二维');
+  await usePane(page, 'drawing', '2d', '.drawing2d svg');
   const views = await page.evaluate(() => {
     const svg = document.querySelector('.drawing2d svg');
     const q = (sel) => svg.querySelectorAll(sel).length;
@@ -138,7 +157,7 @@ async function fullFlow(label, opts) {
   check(`${label} 三视图标签与真实尺寸标注`, views.labels.length === 3 && views.dims.length === 4, `${views.labels.join(',')} · ${views.dims.join('/')}`);
 
   // 播放逐笔动画：进度与画面推进
-  await usePane(page, '教学');
+  await usePane(page, 'draft', 'teach', '.draft-canvas');
   await page.evaluate(() => document.querySelector('.draft-canvas')?.scrollIntoView({ block: 'center' }));
   await sleep(500);
   const revealState = () =>
@@ -227,7 +246,7 @@ async function fullFlow(label, opts) {
       }
       return out;
     }, ['/favicon.png', '/apple-touch-icon.png', '/icon-512.png', '/site.webmanifest', '/index.html']);
-    check(`${label} 图标/manifest/入口均可公网获取（200）`, assets.every((a) => a.status === 200 && a.bytes > 0), assets.map((a) => `${a.path.slice(1)}:${a.status}/${a.bytes}B`).join(', '));
+    check(`${label} 图标/manifest/入口均可获取（200）`, assets.every((a) => a.status === 200 && a.bytes > 0), assets.map((a) => `${a.path.slice(1)}:${a.status}/${a.bytes}B`).join(', '));
     const man = assets.find((a) => a.path === '/site.webmanifest');
     const manJson = await page.evaluate(async () => (await (await fetch('/site.webmanifest', { cache: 'no-store' })).json()).start_url);
     check(`${label} manifest 合法且 start_url 为相对路径（可子路径托管）`, manJson === './', `start_url=${manJson}，MIME=${man?.type}`);
@@ -248,7 +267,7 @@ async function fullFlow(label, opts) {
 }
 
 // ---------- iPhone（Safari UA，390×844，触屏） ----------
-await fullFlow('iPhone', { viewport: { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true }, userAgent: IPHONE_UA, touch: true });
+await fullFlow('Edge 触屏模拟', { viewport: { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true }, userAgent: IPHONE_UA, touch: true });
 
 // ---------- 桌面（未登录） ----------
 await fullFlow('桌面', { viewport: { width: 1440, height: 900 }, touch: false });
@@ -292,14 +311,14 @@ await fullFlow('桌面', { viewport: { width: 1440, height: 900 }, touch: false 
   await ctx.close();
 }
 
-// ---------- 版本一致性（公网产物里的“关于”对话框） ----------
+// ---------- 版本一致性（“关于”对话框） ----------
 {
   const { ctx, page } = await freshContext({ viewport: { width: 1280, height: 800 } });
   await page.goto(`${ORIGIN}/`, { waitUntil: 'networkidle2', timeout: 90000 });
   await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '关于')?.click());
   await sleep(500);
   const meta = await page.evaluate(() => document.querySelector('.about-meta')?.textContent ?? '');
-  check('公网版本号为 V1.0.0（与验收版本一致）', /版本 1\.0\.0/.test(meta), meta.slice(0, 60));
+  check('关于页版本与构建版本一致', meta.split(' · ')[0] === '版本 ' + expectedVersion, meta.slice(0, 60));
   await ctx.close();
 }
 

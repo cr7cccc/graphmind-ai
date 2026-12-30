@@ -14,11 +14,18 @@ export async function createDesktopTest() {
   const profile = path.join(local, 'GraphMind AI', 'profile');
   const requests = [];
   let holdNext = false;
+  let rejectNext = false;
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const request = { path: req.url, body: JSON.parse(Buffer.concat(chunks)), closed: false };
     requests.push(request);
+    if (rejectNext) {
+      rejectNext = false;
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: { message: '模拟服务不可用' } }));
+      return;
+    }
     if (holdNext) {
       holdNext = false;
       res.on('close', () => { request.closed = true; });
@@ -52,6 +59,11 @@ export async function createDesktopTest() {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       await page.setViewport({ width: 1440, height: 900 });
+      // Electron exposes the target URL before it commits the real document.
+      // Read migration state only after that origin and its preload are ready.
+      await page.waitForFunction(() => location.protocol === 'graphmind:' &&
+        document.readyState === 'complete' && !!window.graphmindAI && !!document.querySelector('main h2'),
+        { timeout: 20000 });
       console.log('Desktop', await browser.version());
       await test(page);
       assert.deepEqual(errors, []);
@@ -86,6 +98,7 @@ export async function createDesktopTest() {
   return {
     local, endpoint, requests, withDesktop, configure, close,
     holdNextRequest() { holdNext = true; },
+    failNextRequest() { rejectNext = true; },
   };
 }
 

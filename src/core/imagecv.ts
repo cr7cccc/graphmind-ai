@@ -9,6 +9,8 @@
  * 识别结果仅为候选数据，必须经几何约束与求解器重投影验证，不得直接作为答案。
  */
 
+import { readOrthogonalInk } from './orthogonalInk';
+
 export interface Pt {
   x: number;
   y: number;
@@ -319,12 +321,13 @@ export function mergeCollinear(segs: DetectedSegment[]): DetectedSegment[] {
 }
 
 export function recognize(bin: BinaryImage): RecognitionResult {
-  const segments = mergeCollinear(detectLines(bin));
+  const clean = readOrthogonalInk(bin);
+  const segments = clean ?? mergeCollinear(detectLines(bin));
   const intersections = segmentIntersections(segments);
   const notes: string[] = [
-    '识别为确定性 CV 候选（Otsu+Hough），仅生成候选数据，须经几何约束与重投影验证。',
-    '尺寸文字 OCR 不支持：请人工录入总体尺寸。',
-    '曲线/圆弧轮廓不支持：若图纸含曲面视图，请改用人工描线或放弃该题。',
+    clean ? '正交线稿按笔画中心提取，候选需核对。' : '候选由本地直线检测提取，请核对。',
+    '尺寸文字请手动录入。',
+    '暂不识别曲线和圆弧。',
   ];
   if (segments.length === 0) notes.push('未检测到候选直线：可能为空白/纯曲线/曝光异常图纸。');
   const uncertain = segments.filter((s) => s.uncertain).length;

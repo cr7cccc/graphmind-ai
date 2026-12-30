@@ -1,10 +1,11 @@
 import { useId, useMemo, useRef, useState } from 'react';
+import { reviewLabels, reviewFrame } from '../../ui/reviewSvg';
 import type { SolvedCandidate } from '../../engines/ThirdViewSolver';
 import { compareViews, type ComparisonKind, type ComparisonSegment } from '../../engines/compareViews';
 
 const viewNames = { front: '主视图', top: '俯视图', left: '左视图' };
-const labels = { shared: '共有', a: '仅 A', b: '仅 B', changed: '线型不同' };
-const kinds = Object.keys(labels) as ComparisonKind[];
+const pairLabels = { shared: '共有', a: '仅 A', b: '仅 B', changed: '线型不同' };
+const kinds = Object.keys(pairLabels) as ComparisonKind[];
 const ink = (type: ComparisonSegment['aType']) => type === 'hidden' ? '虚线' : type ? '实线' : '无';
 const mm = (value: number) => Number(value.toFixed(3));
 
@@ -31,24 +32,33 @@ export function CandidateComparison({ candidates }: { candidates: SolvedCandidat
           </label>
         ))}
       </div>
-      <ComparisonPlot key={pair.join('-')} a={candidates[a]} b={candidates[b]} view={view} />
+      <CandidatePlot key={pair.join('-')} a={candidates[a]} b={candidates[b]} view={view} />
     </section>
   );
 }
 
-function ComparisonPlot({ a, b, view }: { a: SolvedCandidate; b: SolvedCandidate; view: string }) {
+function CandidatePlot({ a, b, view }: { a: SolvedCandidate; b: SolvedCandidate; view: string }) {
+  const segments = useMemo(() => compareViews(a.missingView, b.missingView), [a, b]);
+  return <ComparisonPlot segments={segments} view={view} description={`A 为${a.family}，B 为${b.family}`} />;
+}
+
+interface PlotProps {
+  segments: ComparisonSegment[];
+  view: string;
+  description: string;
+  reference?: string;
+}
+
+export function ComparisonPlot({ segments, view, description, reference }: PlotProps) {
   const grid = useId();
-  const { segments, groups, width, height } = useMemo(() => {
-    const segments = compareViews(a.missingView, b.missingView);
+  const labels = reference ? reviewLabels : pairLabels;
+  const first = reference ? '候选' : 'A';
+  const second = reference ?? 'B';
+  const { groups, width, height } = useMemo(() => {
     const groups: Record<ComparisonKind, ComparisonSegment[]> = { shared: [], a: [], b: [], changed: [] };
-    let width = 0, height = 0;
-    for (const s of segments) {
-      groups[s.kind].push(s);
-      width = Math.max(width, s.from.x, s.to.x);
-      height = Math.max(height, s.from.y, s.to.y);
-    }
-    return { segments, groups, width, height };
-  }, [a, b]);
+    for (const s of segments) groups[s.kind].push(s);
+    return { groups, ...reviewFrame(segments) };
+  }, [segments]);
   const [kind, setKind] = useState<ComparisonKind | null>(null);
   const [index, setIndex] = useState(-1);
   const [layer, setLayer] = useState<'both' | 'a' | 'b'>('both');
@@ -74,6 +84,7 @@ function ComparisonPlot({ a, b, view }: { a: SolvedCandidate; b: SolvedCandidate
     x: Math.max(0, Math.min(width, p.x + dx)), y: Math.max(0, Math.min(height, p.y + dy)),
   }));
   const locate = (i: number) => {
+    if (!group[i]) return;
     const { from, to } = group[i];
     setIndex(i);
     setCenter({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 });
@@ -92,7 +103,7 @@ function ComparisonPlot({ a, b, view }: { a: SolvedCandidate; b: SolvedCandidate
               }
               setLayer(key);
             }}>
-              {key === 'both' ? '叠图' : key === 'a' ? '看 A' : '看 B'}
+              {key === 'both' ? '叠图' : key === 'a' ? (reference ? '候选' : '看 A') : (reference ?? '看 B')}
             </button>
           ))}
         </div>
@@ -103,7 +114,7 @@ function ComparisonPlot({ a, b, view }: { a: SolvedCandidate; b: SolvedCandidate
         </div>
       </div>
       <svg className="compare-plot" role="img" tabIndex={0}
-        aria-label={`${view}对照，A 为${a.family}，B 为${b.family}。拖动或用方向键平移，加减键缩放，Home 还原。`}
+        aria-label={`${view}对照，${description}。拖动或用方向键平移，加减键缩放，Home 还原。`}
         viewBox={`${center.x - w / 2} ${center.y - h / 2} ${w} ${h}`}
         onKeyDown={event => {
           switch (event.key) {
@@ -162,16 +173,17 @@ function ComparisonPlot({ a, b, view }: { a: SolvedCandidate; b: SolvedCandidate
           </button>
         ))}
       </div>
-      {kind && <div className="compare-locate">
+      {kind && group.length > 0 && <div className="compare-locate">
         <button type="button" onClick={() => locate(index <= 0 ? group.length - 1 : index - 1)}>上一段</button>
         <span aria-live="polite">{selected
-          ? `${labels[kind]} ${index + 1}/${group.length}　A ${ink(selected.aType)}，B ${ink(selected.bType)}　(${mm(selected.from.x)}, ${mm(selected.from.y)}) → (${mm(selected.to.x)}, ${mm(selected.to.y)}) mm`
+          ? `${labels[kind]} ${index + 1}/${group.length}　${first} ${ink(selected.aType)}，${second} ${ink(selected.bType)}　(${mm(selected.from.x)}, ${mm(selected.from.y)}) → (${mm(selected.to.x)}, ${mm(selected.to.y)}) mm`
           : `${labels[kind]}，共 ${group.length} 段`}</span>
         <button type="button" onClick={() => locate((index + 1) % group.length)}>下一段</button>
       </div>}
-      <p role="status">{identical ? '这两个候选在当前视图下无法区分。' : '选择图例可突出该类图线，再逐段定位。'}
-        {groups.changed.length > 0 && ' 线型不同处，叠图按 A 绘制，切到 B 可查另一线型。'}
-        {' '}每格 {mm(step)} mm。中心线不参与比较，曲线按折线段计数。</p>
+      <p role="status">{!reference && identical && '这两个候选在当前视图下无法区分。'}
+        {!identical && '点图例定位。'}
+        {groups.changed.length > 0 && (reference ? '冲突处按候选线型显示。' : '线型不同处按 A 显示。')}
+        每格 {mm(step)} mm · 忽略中心线</p>
     </>
   );
 }

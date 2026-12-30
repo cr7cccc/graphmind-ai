@@ -20,7 +20,7 @@ function TutorPanelImpl({ ctx, openFromNavigation }: { ctx: TutorContext | null;
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [cloudState, setCloudState] = useState<'unknown' | 'ok' | 'unavailable'>('unknown');
-  const [lastError, setLastError] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<{ message: string; payload: string } | null>(null);
   const [hintLevel, setHintLevel] = useState(1);
   const abortRef = useRef<AbortController | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -38,7 +38,7 @@ function TutorPanelImpl({ ctx, openFromNavigation }: { ctx: TutorContext | null;
     return () => { abortRef.current?.abort(); abortRef.current = null; };
   }, [ctx?.specId, ctx?.problemName, ctx?.targetView, ctx?.drawing]);
 
-  const send = async (question: string, level = 1) => {
+  const send = (question: string, level = 1) => {
     if (!ctx || abortRef.current) return;
     const q = question.trim().slice(0, 2000);
     if (!q) return;
@@ -52,41 +52,46 @@ function TutorPanelImpl({ ctx, openFromNavigation }: { ctx: TutorContext | null;
       setMessages((m) => [...m, { role: 'assistant', text: local.text, mode: 'rules' }]);
       return;
     }
+    // Snapshot only submitted data. Retrying must never read the current draft.
+    const payload = JSON.stringify({
+      question: q,
+      hintLevel: level,
+      problem: ctx.problemName,
+      specId: ctx.specId,
+      params: ctx.params,
+      targetView: ctx.targetView,
+      knownViews: ctx.knownViews,
+      stepIndex: ctx.currentStepIndex,
+      selectedStrokeId: ctx.selectedStrokeId,
+      dimensions: Object.fromEntries(Object.entries(ctx.drawing.views).map(([view, value]) => [view, { width: value.w, height: value.h }])),
+      localExplanation: local.text,
+    });
+    void askModel(payload, local.text);
+  };
+
+  async function askModel(payload: string, fallback?: string) {
+    if (!textReady || !ctx || abortRef.current) return;
     setLoading(true);
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const text = await requestAi({
-        feature: 'tutor',
-        text: JSON.stringify({
-          question: q,
-          hintLevel: level,
-          problem: ctx.problemName,
-          specId: ctx.specId,
-          params: ctx.params,
-          targetView: ctx.targetView,
-          knownViews: ctx.knownViews,
-          stepIndex: ctx.currentStepIndex,
-          selectedStrokeId: ctx.selectedStrokeId,
-          dimensions: Object.fromEntries(Object.entries(ctx.drawing.views).map(([view, value]) => [view, { width: value.w, height: value.h }])),
-          localExplanation: local.text,
-        }),
-      }, controller.signal);
+      const text = await requestAi({ feature: 'tutor', text: payload }, controller.signal);
       if (abortRef.current !== controller) return;
       setCloudState('ok');
+      setLastError(null);
       setMessages((m) => [...m, { role: 'assistant', text, mode: 'cloud' }]);
     } catch (error) {
       if (abortRef.current !== controller || controller.signal.aborted) return;
       setCloudState('unavailable');
-      setLastError(error instanceof Error ? error.message : 'API 请求失败。');
-      setMessages((m) => [...m, { role: 'assistant', text: local.text, mode: 'rules' }]);
+      setLastError({ payload, message: error instanceof Error ? error.message : 'API 请求失败。' });
+      if (fallback) setMessages((m) => [...m, { role: 'assistant', text: fallback, mode: 'rules' }]);
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null;
         setLoading(false);
       }
     }
-  };
+  }
 
   const cancel = () => {
     abortRef.current?.abort();
@@ -108,11 +113,11 @@ function TutorPanelImpl({ ctx, openFromNavigation }: { ctx: TutorContext | null;
       {open && (
         <div className="tutor-body" id="tutor-content">
           <p className="panel-hint">
-            {textReady && cloudState !== 'unavailable'
-              ? '提问时会将当前题目和必要的几何数据发送给已配置的文本模型。'
-              : '未启用外部文本 API 或接口不可用，当前为离线规则讲解。'}
+            {textReady
+              ? '提问或重试会发送问题、题目和相关几何数据。'
+              : '未启用外部文本 API，使用离线规则讲解。'}
             {available && <> <Link className="text-link" to="/ai-settings">API 设置</Link></>}
-            {lastError && <span className="tutor-err">（{lastError}）</span>}
+            {lastError && <span role="alert" className="tutor-err">（{lastError.message}）</span>}
           </p>
           <div className="tutor-rec">
             {rec.map((r) => (
@@ -120,27 +125,28 @@ function TutorPanelImpl({ ctx, openFromNavigation }: { ctx: TutorContext | null;
             ))}
           </div>
           <div className="tutor-history" ref={listRef} role="log" aria-label="对话历史">
-            {messages.length === 0 && <p className="empty-state">围绕当前题目提问，或点击推荐问题。</p>}
+            {messages.length === 0 && <p className="empty-state">选择问题或直接提问。</p>}
             {messages.map((m, i) => (
               <div key={i} className={`tutor-msg ${m.role}`}>
                 <span className="tutor-role">{m.role === 'user' ? '我' : m.mode === 'cloud' ? '文本 API' : '规则讲解'}</span>
                 <p>{m.text}</p>
               </div>
             ))}
-            {loading && <p className="panel-hint glass-processing" role="status">思考中…（可取消）</p>}
+            {loading && <p className="panel-hint glass-processing" role="status">思考中…</p>}
           </div>
           <div className="tutor-input">
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') send(input); }}
-              placeholder="问当前题目：步骤 / 实虚线 / 三等关系 / 错误 / 提示 / 多解 / 建议"
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229 && !e.repeat) send(input); }}
+              placeholder="这一步为什么画虚线？"
               aria-label="教学助手输入"
               disabled={!ctx}
             />
             <button className="primary-btn small" type="button" disabled={loading || !ctx} onClick={() => send(input)}>发送</button>
             {loading && <button className="chip-btn" type="button" onClick={cancel}>取消</button>}
-            {lastError && !loading && <button className="chip-btn" type="button" onClick={() => send(input || '当前这一步在画什么？为什么这样画？')}>重试</button>}
+            {lastError && textReady && !loading && <button className="chip-btn" type="button" title="重试上次提问"
+              onClick={() => void askModel(lastError.payload)}>重试</button>}
             <button className="chip-btn" type="button" onClick={() => { cancel(); setMessages([]); setLastError(null); setHintLevel(1); }}>清空</button>
           </div>
         </div>

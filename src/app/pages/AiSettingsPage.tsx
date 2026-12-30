@@ -62,19 +62,19 @@ export function AiSettingsPage() {
 
   return (
     <div className="page narrow ai-settings">
-      <header className="page-head"><h2>AI API 设置</h2><p className="muted">配置 OpenAI 兼容的 Chat Completions 端口。</p></header>
+      <header className="page-head"><h2>AI API 设置</h2><p className="muted">兼容 OpenAI Chat Completions</p></header>
       {available ? (
         <form className="card ai-form" onSubmit={submit} aria-busy={busy}>
           <label className="check-row"><input type="checkbox" checked={form.enabled} onChange={(event) => field('enabled', event.target.checked)} />启用外部 AI API</label>
           <label>API 端口<input value={form.endpoint} maxLength={2048} placeholder="https://api.example.com/v1" onChange={(event) => field('endpoint', event.target.value)} /></label>
-          <p className="panel-hint">可填写基础地址或完整的 /chat/completions 地址。HTTP 仅用于本机服务。</p>
+          <p className="panel-hint">可填基础地址或 /chat/completions 完整地址。HTTP 仅限本机。</p>
           <label>文本模型<input value={form.textModel} maxLength={240} onChange={(event) => field('textModel', event.target.value)} /></label>
-          <p className="panel-hint">用于教学助教、求解解释与练习纠错。</p>
+          <p className="panel-hint">助教、求解解释与练习纠错</p>
           <label>视觉模型<input value={form.visionModel} maxLength={240} onChange={(event) => field('visionModel', event.target.value)} /></label>
-          <p className="panel-hint">用于识别校正页的图像分析。模型需要支持 image_url 输入。</p>
+          <p className="panel-hint">分析图纸，需支持 image_url。</p>
           <label>API 密钥<input type="password" autoComplete="off" maxLength={4096} value={form.apiKey} placeholder={config?.hasKey ? '已加密保存，留空沿用' : '本地免鉴权服务可留空'} onChange={(event) => field('apiKey', event.target.value)} /></label>
           {config?.hasKey && <label className="check-row"><input type="checkbox" checked={form.removeKey} onChange={(event) => field('removeKey', event.target.checked)} />移除已保存密钥</label>}
-          <p className="panel-hint">密钥保存在本机。更换端口时请填写对应密钥。启用后，只在使用对应 AI 功能时发送所需的上下文。</p>
+          <p className="panel-hint">密钥保存在本机，更换地址时请更新。仅主动使用 AI 时发送相关数据。</p>
           <div className="tool-group">
             <button className="primary-btn" type="submit" disabled={busy || !config}>保存</button>
             <button className="chip-btn" type="button" disabled={busy || !config?.enabled || !config.textModel} onClick={() => test(false)}>测试已保存的文本接口</button>
@@ -83,7 +83,7 @@ export function AiSettingsPage() {
           {status && <p role="status">{status}</p>}
           {error && <p className="tutor-err" role="alert">{error}</p>}
         </form>
-      ) : <p className="empty-state">外部 AI API 配置可在 Windows 桌面版使用。浏览器版继续使用本地教学和几何功能。</p>}
+      ) : <p className="empty-state">外部 API 仅限 Windows 桌面版。当前可使用离线教学。</p>}
     </div>
   );
 }

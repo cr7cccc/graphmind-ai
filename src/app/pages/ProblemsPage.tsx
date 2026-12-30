@@ -75,7 +75,7 @@ function BankDetail({ problem: p, onClose, onSolved, onDemo }: DetailProps) {
       </div>
       <div className="bank-quiz">
         <h3>选出{p.insufficient || p.silhouetteOnly ? '示例的' : '正确的'}{target}</h3>
-        <p className="bank-scale">四个选项按相同比例显示</p>
+        <p className="bank-scale">选项比例相同</p>
         <div className="quiz-grid" role="group" aria-label="投影自测">
           {selected.quiz.map(o => {
             const mark = chosen && o.correct ? 'correct' : chosen === o.key ? 'wrong' : '';
@@ -225,7 +225,7 @@ export function ProblemsPage() {
           </div>
         </article>;
       })}
-      {!list.length && <p className="empty-state">没有匹配的题目。请更换关键词或清除筛选。</p>}
+      {!list.length && <p className="empty-state">没有匹配的题目，请调整筛选。</p>}
     </div>
   </div>;
 }
